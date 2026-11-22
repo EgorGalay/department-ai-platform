@@ -129,7 +129,11 @@ export default function HomePage() {
     const token = sessionStorage.getItem(TOKEN_KEY);
     setDraft("");
     setChatError("");
-    setMessages((current) => [...current, { role: "user", content: message }]);
+    setMessages((current) => [
+      ...current,
+      { role: "user", content: message },
+      { role: "assistant", content: "" },
+    ]);
     setIsSending(true);
 
     try {
@@ -145,10 +149,45 @@ export default function HomePage() {
           message,
         }),
       });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.detail || "Не удалось получить ответ модели.");
-      setConversationId(result.conversation_id);
-      setMessages((current) => [...current, { role: "assistant", content: result.answer }]);
+      if (!response.ok) {
+        const result = await response.json();
+        throw new Error(result.detail || "Не удалось получить ответ модели.");
+      }
+      if (!response.body) throw new Error("Браузер не поддерживает потоковый ответ.");
+
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      let answer = "";
+
+      function handleEvent(event) {
+        const dataLine = event.split(/\r?\n/).find((line) => line.startsWith("data:"));
+        if (!dataLine) return;
+        const data = JSON.parse(dataLine.slice(5).trim());
+        if (data.error) throw new Error(data.error);
+        if (data.token) {
+          answer += data.token;
+          setMessages((current) => {
+            const next = [...current];
+            const lastIndex = next.length - 1;
+            if (next[lastIndex]?.role === "assistant") {
+              next[lastIndex] = { ...next[lastIndex], content: answer };
+            }
+            return next;
+          });
+        }
+        if (data.conversation_id) setConversationId(data.conversation_id);
+      }
+
+      while (true) {
+        const { done, value } = await reader.read();
+        buffer += decoder.decode(value, { stream: !done });
+        const events = buffer.split(/\r?\n\r?\n/);
+        buffer = events.pop() || "";
+        events.forEach(handleEvent);
+        if (done) break;
+      }
+      if (buffer.trim()) handleEvent(buffer);
     } catch (requestError) {
       setChatError(requestError.message || "Не удалось связаться с backend.");
     } finally {

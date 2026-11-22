@@ -19,6 +19,9 @@ class Settings(BaseSettings):
     ollama_base_url: str = "http://127.0.0.1:11435"
     ollama_model: str = "qwen3:8b"
     ollama_timeout_seconds: int = Field(default=180, gt=0)
+    ollama_keep_alive: str = "30m"
+    ollama_think: bool = False
+    ollama_num_predict: int = Field(default=512, gt=0)
 
     @model_validator(mode="after")
     def validate_production_secret(self) -> Self:

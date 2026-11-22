@@ -1,9 +1,12 @@
 import json
+from collections.abc import Iterator
+from datetime import UTC, datetime
 from typing import Annotated
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi.responses import StreamingResponse
 from sqlalchemy import select
 
 from department_ai.core.config.settings import Settings, get_settings
@@ -11,20 +14,20 @@ from department_ai.modules.ai_assistant.infrastructure.models import (
     Conversation,
     ConversationMessage,
 )
-from department_ai.modules.ai_assistant.presentation.schemas import ChatRequest, ChatResponse
+from department_ai.modules.ai_assistant.presentation.schemas import ChatRequest
 from department_ai.modules.identity.infrastructure.models import OrganizationMembership
 from department_ai.modules.identity.presentation.dependencies import CurrentUser, DatabaseSession
 
 router = APIRouter(prefix="/ai", tags=["AI Assistant"])
 
 
-@router.post("/chat", response_model=ChatResponse)
+@router.post("/chat")
 def chat(
     payload: ChatRequest,
     current_user: CurrentUser,
     session: DatabaseSession,
     settings: Annotated[Settings, Depends(get_settings)],
-) -> ChatResponse:
+) -> StreamingResponse:
     membership = session.get(
         OrganizationMembership,
         (current_user.id, payload.organization_id),
@@ -48,17 +51,21 @@ def chat(
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND, detail="Conversation not found"
             )
-        history = [
-            {"role": message.role, "content": message.content}
-            for message in session.scalars(
+        stored_history = list(
+            session.scalars(
                 select(ConversationMessage)
                 .where(ConversationMessage.conversation_id == conversation.id)
-                .order_by(ConversationMessage.created_at, ConversationMessage.id)
+                .order_by(
+                    ConversationMessage.created_at.desc(),
+                    ConversationMessage.id.desc(),
+                )
                 .limit(20)
             )
+        )
+        history = [
+            {"role": message.role, "content": message.content}
+            for message in reversed(stored_history)
         ]
-
-    answer = _ask_ollama(settings, [*history, {"role": "user", "content": payload.message}])
 
     if conversation is None:
         conversation = Conversation(
@@ -67,21 +74,25 @@ def chat(
         )
         session.add(conversation)
         session.flush()
-    session.add_all(
-        [
-            ConversationMessage(
-                conversation_id=conversation.id, role="user", content=payload.message
-            ),
-            ConversationMessage(conversation_id=conversation.id, role="assistant", content=answer),
-        ]
+    conversation_id = conversation.id
+    session.add(
+        ConversationMessage(
+            conversation_id=conversation_id,
+            role="user",
+            content=payload.message,
+            created_at=datetime.now(UTC),
+        )
     )
     session.commit()
-    return ChatResponse(conversation_id=conversation.id, answer=answer)
-
-
-def _ask_ollama(settings: Settings, messages: list[dict[str, str]]) -> str:
     body = json.dumps(
-        {"model": settings.ollama_model, "messages": messages, "stream": False}
+        {
+            "model": settings.ollama_model,
+            "messages": [*history, {"role": "user", "content": payload.message}],
+            "stream": True,
+            "think": settings.ollama_think,
+            "keep_alive": settings.ollama_keep_alive,
+            "options": {"num_predict": settings.ollama_num_predict},
+        }
     ).encode("utf-8")
     request = Request(
         f"{settings.ollama_base_url.rstrip('/')}/api/chat",
@@ -89,25 +100,43 @@ def _ask_ollama(settings: Settings, messages: list[dict[str, str]]) -> str:
         headers={"Content-Type": "application/json"},
         method="POST",
     )
-    try:
-        with urlopen(request, timeout=settings.ollama_timeout_seconds) as response:
-            result: object = json.loads(response.read())
-    except HTTPError as error:
-        raise HTTPException(
-            status_code=status.HTTP_502_BAD_GATEWAY,
-            detail=f"Ollama returned HTTP {error.code}",
-        ) from error
-    except (URLError, TimeoutError, json.JSONDecodeError) as error:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Could not reach the Ollama server",
-        ) from error
 
-    message = result.get("message") if isinstance(result, dict) else None
-    content = message.get("content") if isinstance(message, dict) else None
-    if not isinstance(content, str) or not content.strip():
-        raise HTTPException(
-            status_code=status.HTTP_502_BAD_GATEWAY,
-            detail="Ollama returned an empty response",
+    def stream_response() -> Iterator[str]:
+        answer_parts: list[str] = []
+        try:
+            with urlopen(request, timeout=settings.ollama_timeout_seconds) as response:
+                for line in response:
+                    if not line.strip():
+                        continue
+                    result = json.loads(line)
+                    message = result.get("message", {})
+                    token = message.get("content", "")
+                    if token:
+                        answer_parts.append(token)
+                        yield f"data: {json.dumps({'token': token}, ensure_ascii=False)}\n\n"
+                    if result.get("done"):
+                        break
+        except HTTPError as error:
+            yield f"data: {json.dumps({'error': f'Ollama returned HTTP {error.code}'})}\n\n"
+            return
+        except (URLError, TimeoutError, json.JSONDecodeError):
+            yield f"data: {json.dumps({'error': 'Could not reach the Ollama server'})}\n\n"
+            return
+
+        answer = "".join(answer_parts).strip()
+        if not answer:
+            yield f"data: {json.dumps({'error': 'Ollama returned an empty response'})}\n\n"
+            return
+
+        session.add(
+            ConversationMessage(
+                conversation_id=conversation_id,
+                role="assistant",
+                content=answer,
+                created_at=datetime.now(UTC),
+            )
         )
-    return content.strip()
+        session.commit()
+        yield f"data: {json.dumps({'conversation_id': str(conversation_id), 'done': True})}\n\n"
+
+    return StreamingResponse(stream_response(), media_type="text/event-stream")
