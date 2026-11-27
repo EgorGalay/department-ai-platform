@@ -1,8 +1,12 @@
 import json
 import re
+import shutil
 import subprocess
+import sys
+import tempfile
 import uuid
 from collections.abc import Sequence
+from pathlib import Path
 from typing import Any
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
@@ -20,12 +24,54 @@ class KnowledgeService:
         self.qdrant_url = settings.qdrant_url.rstrip("/")
 
     def read_doc(self, content: bytes) -> str:
+        executable = shutil.which("antiword")
+        if executable is None:
+            if sys.platform == "win32":
+                return self._read_doc_with_word(content)
+            raise RuntimeError("Не найден antiword; в серверном Docker-образе он установлен")
         result = subprocess.run(
-            ["antiword", "-"], input=content, capture_output=True, check=False, timeout=60
+            [executable, "-"], input=content, capture_output=True, check=False, timeout=60
         )
         if result.returncode != 0:
             raise ValueError("Не удалось прочитать файл .doc")
         return result.stdout.decode("utf-8", errors="replace").strip()
+
+    @staticmethod
+    def _read_doc_with_word(content: bytes) -> str:
+        with tempfile.NamedTemporaryFile(suffix=".doc", delete=False) as source:
+            source.write(content)
+            source_path = source.name
+        try:
+            escaped_path = source_path.replace("'", "''")
+            command = (
+                "$ErrorActionPreference='Stop'; "
+                "$word=New-Object -ComObject Word.Application; "
+                "$word.Visible=$false; $doc=$null; "
+                "try { "
+                f"$doc=$word.Documents.Open('{escaped_path}', $false, $true); "
+                "$text=$doc.Content.Text; "
+                "[Console]::Out.Write([Convert]::ToBase64String("
+                "[Text.Encoding]::UTF8.GetBytes($text))) "
+                "} finally { "
+                "if ($doc -ne $null) { $doc.Close($false) }; $word.Quit() "
+                "}"
+            )
+            result = subprocess.run(
+                ["powershell.exe", "-NoProfile", "-Command", command],
+                capture_output=True,
+                check=False,
+                text=True,
+                timeout=120,
+            )
+            if result.returncode != 0:
+                detail = result.stderr.strip().splitlines()
+                message = detail[-1] if detail else "неизвестная ошибка"
+                raise ValueError(f"Microsoft Word не смог прочитать файл .doc: {message}")
+            import base64
+
+            return base64.b64decode(result.stdout).decode("utf-8").strip()
+        finally:
+            Path(source_path).unlink(missing_ok=True)
 
     def split_text(self, text: str) -> list[str]:
         paragraphs = [re.sub(r"\s+", " ", part).strip() for part in text.splitlines()]
