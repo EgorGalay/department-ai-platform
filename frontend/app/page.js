@@ -231,22 +231,30 @@ export default function HomePage() {
 
   async function uploadDocuments(event) {
     event.preventDefault();
-    const files = Array.from(event.currentTarget.elements.files.files);
+    const form = event.currentTarget;
+    const files = [
+      ...Array.from(form.elements.files.files),
+      ...Array.from(form.elements.folder.files),
+    ].filter((file) => !file.name.startsWith("~$") && file.name.toLowerCase().endsWith(".doc"));
     if (!files.length || !activeOrganizationId) return;
     setIsUploading(true);
     setDocumentError("");
     try {
       for (const file of files) {
-        if (file.name.startsWith("~$")) continue;
-        const form = new FormData();
-        form.append("file", file);
-        form.append("subject", uploadSubject);
+        const folderSubject = file.webkitRelativePath?.split("/")[0];
+        const subject = folderSubject || uploadSubject.trim();
+        if (!subject) {
+          throw new Error("Для отдельных файлов укажите предмет перед загрузкой.");
+        }
+        const formData = new FormData();
+        formData.append("file", file);
+        formData.append("subject", subject);
         const response = await fetch(
           `${API_BASE_URL}/api/v1/knowledge/${activeOrganizationId}/documents`,
           {
             method: "POST",
             headers: { Authorization: `Bearer ${sessionStorage.getItem(TOKEN_KEY)}` },
-            body: form,
+            body: formData,
           },
         );
         if (!response.ok) {
@@ -260,8 +268,9 @@ export default function HomePage() {
       );
       const nextDocuments = await response.json();
       setDocuments(nextDocuments);
-      setActiveSubject(uploadSubject);
-      event.target.reset();
+      const firstSubject = files[0].webkitRelativePath?.split("/")[0] || uploadSubject.trim();
+      setActiveSubject(firstSubject);
+      form.reset();
     } catch (requestError) {
       setDocumentError(requestError.message || "Не удалось загрузить материал.");
     } finally {
@@ -336,17 +345,18 @@ export default function HomePage() {
                 membership.organization_id === activeOrganizationId && ["admin", "teacher"].includes(membership.role),
               ) && (
                 <form className="upload-form" onSubmit={uploadDocuments}>
-                  <label htmlFor="lecture-subject">Предмет</label>
+                  <label htmlFor="lecture-subject">Предмет для отдельных файлов</label>
                   <input
                     id="lecture-subject"
                     maxLength={120}
                     onChange={(event) => setUploadSubject(event.target.value)}
                     placeholder="Например: АГ"
-                    required
                     value={uploadSubject}
                   />
-                  <label htmlFor="lecture-files">Загрузите файлы Word (.doc)</label>
-                  <input id="lecture-files" name="files" type="file" accept=".doc,application/msword" multiple required />
+                  <label htmlFor="lecture-files">Выберите отдельные файлы Word (.doc)</label>
+                  <input id="lecture-files" name="files" type="file" accept=".doc,application/msword" multiple />
+                  <label htmlFor="lecture-folder">Или выберите папку одного/нескольких предметов</label>
+                  <input id="lecture-folder" name="folder" type="file" accept=".doc,application/msword" webkitdirectory="" directory="" multiple />
                   <button className="primary-button" disabled={isUploading} type="submit">
                     {isUploading ? "Индексируем материалы…" : "Загрузить в базу знаний"}
                   </button>
