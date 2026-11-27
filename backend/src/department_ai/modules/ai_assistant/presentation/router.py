@@ -87,7 +87,7 @@ def chat(
     session.commit()
     service = KnowledgeService(settings)
     try:
-        matches = service.search(payload.organization_id, payload.message)
+        matches = service.search(payload.organization_id, payload.message, payload.subject)
     except (HTTPError, URLError, TimeoutError, ValueError, RuntimeError):
         matches = []
     sources: list[dict[str, object]] = []

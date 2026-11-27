@@ -125,6 +125,7 @@ class KnowledgeService:
         document_id: uuid.UUID,
         organization_id: uuid.UUID,
         filename: str,
+        subject: str,
         chunks: Sequence[str],
     ) -> None:
         self.ensure_collection()
@@ -139,6 +140,7 @@ class KnowledgeService:
                         "organization_id": str(organization_id),
                         "document_id": str(document_id),
                         "filename": filename,
+                        "subject": subject,
                         "chunk_index": start + index + 1,
                         "text": chunk,
                     },
@@ -151,15 +153,18 @@ class KnowledgeService:
                 "PUT",
             )
 
-    def search(self, organization_id: uuid.UUID, query: str) -> list[dict[str, object]]:
+    def search(
+        self, organization_id: uuid.UUID, query: str, subject: str | None = None
+    ) -> list[dict[str, object]]:
         self.ensure_collection()
         vector = self.embed([query])[0]
+        conditions = [{"key": "organization_id", "match": {"value": str(organization_id)}}]
+        if subject:
+            conditions.append({"key": "subject", "match": {"value": subject}})
         payload = json.dumps(
             {
                 "query": vector,
-                "filter": {
-                    "must": [{"key": "organization_id", "match": {"value": str(organization_id)}}]
-                },
+                "filter": {"must": conditions},
                 "limit": 5,
                 "with_payload": True,
             }

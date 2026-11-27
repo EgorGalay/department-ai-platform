@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 from pydantic import BaseModel
 from sqlalchemy import select
 
@@ -21,6 +21,7 @@ router = APIRouter(prefix="/knowledge", tags=["Knowledge Base"])
 class DocumentResponse(BaseModel):
     id: UUID
     filename: str
+    subject: str
     chunk_count: int
     created_at: datetime
 
@@ -52,6 +53,7 @@ async def upload_document(
     session: DatabaseSession,
     settings: Annotated[Settings, Depends(get_settings)],
     file: Annotated[UploadFile, File()],
+    subject: Annotated[str, Form(min_length=1, max_length=120)],
 ) -> KnowledgeDocument:
     membership = _membership(current_user.id, organization_id, session)
     if membership.role not in {"admin", "teacher"}:
@@ -61,6 +63,9 @@ async def upload_document(
         raise HTTPException(status_code=400, detail="Временный файл Word загружать нельзя")
     if not filename.lower().endswith(".doc"):
         raise HTTPException(status_code=400, detail="Поддерживаются файлы Word .doc")
+    subject = subject.strip()
+    if not subject:
+        raise HTTPException(status_code=422, detail="Укажите название предмета")
     content = await file.read(25 * 1024 * 1024 + 1)
     if len(content) > 25 * 1024 * 1024:
         raise HTTPException(status_code=413, detail="Размер файла превышает 25 МБ")
@@ -74,11 +79,12 @@ async def upload_document(
         document = KnowledgeDocument(
             organization_id=organization_id,
             filename=filename,
+            subject=subject,
             chunk_count=len(chunks),
         )
         session.add(document)
         session.flush()
-        service.index_document(document.id, organization_id, filename, chunks)
+        service.index_document(document.id, organization_id, filename, subject, chunks)
         session.commit()
         return document
     except (ValueError, RuntimeError) as error:

@@ -20,6 +20,8 @@ export default function HomePage() {
   const [chatError, setChatError] = useState("");
   const [isSending, setIsSending] = useState(false);
   const [documents, setDocuments] = useState([]);
+  const [uploadSubject, setUploadSubject] = useState("");
+  const [activeSubject, setActiveSubject] = useState("");
   const [documentError, setDocumentError] = useState("");
   const [isUploading, setIsUploading] = useState(false);
   const [error, setError] = useState("");
@@ -76,7 +78,12 @@ export default function HomePage() {
     })
       .then(async (response) => {
         if (!response.ok) throw new Error("Не удалось загрузить список материалов.");
-        setDocuments(await response.json());
+        const nextDocuments = await response.json();
+        setDocuments(nextDocuments);
+        const nextSubjects = nextDocuments.map((document) => document.subject);
+        setActiveSubject((current) =>
+          nextSubjects.includes(current) ? current : nextSubjects[0] || "",
+        );
       })
       .catch((requestError) => setDocumentError(requestError.message));
   }, [activeOrganizationId, profile]);
@@ -162,6 +169,7 @@ export default function HomePage() {
         body: JSON.stringify({
           organization_id: activeOrganizationId,
           conversation_id: conversationId,
+          subject: activeSubject || null,
           message,
         }),
       });
@@ -232,6 +240,7 @@ export default function HomePage() {
         if (file.name.startsWith("~$")) continue;
         const form = new FormData();
         form.append("file", file);
+        form.append("subject", uploadSubject);
         const response = await fetch(
           `${API_BASE_URL}/api/v1/knowledge/${activeOrganizationId}/documents`,
           {
@@ -249,7 +258,9 @@ export default function HomePage() {
         `${API_BASE_URL}/api/v1/knowledge/${activeOrganizationId}/documents`,
         { headers: { Authorization: `Bearer ${sessionStorage.getItem(TOKEN_KEY)}` } },
       );
-      setDocuments(await response.json());
+      const nextDocuments = await response.json();
+      setDocuments(nextDocuments);
+      setActiveSubject(uploadSubject);
       event.target.reset();
     } catch (requestError) {
       setDocumentError(requestError.message || "Не удалось загрузить материал.");
@@ -257,6 +268,8 @@ export default function HomePage() {
       setIsUploading(false);
     }
   }
+
+  const availableSubjects = [...new Set(documents.map((document) => document.subject))].sort();
 
   return (
     <main className="page-shell">
@@ -323,6 +336,15 @@ export default function HomePage() {
                 membership.organization_id === activeOrganizationId && ["admin", "teacher"].includes(membership.role),
               ) && (
                 <form className="upload-form" onSubmit={uploadDocuments}>
+                  <label htmlFor="lecture-subject">Предмет</label>
+                  <input
+                    id="lecture-subject"
+                    maxLength={120}
+                    onChange={(event) => setUploadSubject(event.target.value)}
+                    placeholder="Например: АГ"
+                    required
+                    value={uploadSubject}
+                  />
                   <label htmlFor="lecture-files">Загрузите файлы Word (.doc)</label>
                   <input id="lecture-files" name="files" type="file" accept=".doc,application/msword" multiple required />
                   <button className="primary-button" disabled={isUploading} type="submit">
@@ -335,7 +357,7 @@ export default function HomePage() {
                 {documents.map((document) => (
                   <li key={document.id}>
                     <span>{document.filename}</span>
-                    <span className="role-label">{document.chunk_count} фрагм.</span>
+                    <span className="role-label">{document.subject} · {document.chunk_count} фрагм.</span>
                   </li>
                 ))}
                 {documents.length === 0 && <li className="empty-state">Материалы пока не загружены.</li>}
@@ -368,6 +390,24 @@ export default function HomePage() {
                       <option key={membership.organization_id} value={membership.organization_id}>
                         {membership.organization_name}
                       </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              {availableSubjects.length > 0 && (
+                <label className="organization-select-label" htmlFor="chat-subject">
+                  Предмет
+                  <select
+                    id="chat-subject"
+                    onChange={(event) => {
+                      setActiveSubject(event.target.value);
+                      startNewConversation();
+                    }}
+                    value={activeSubject}
+                  >
+                    <option value="">Все предметы</option>
+                    {availableSubjects.map((subject) => (
+                      <option key={subject} value={subject}>{subject}</option>
                     ))}
                   </select>
                 </label>
