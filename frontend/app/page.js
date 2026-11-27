@@ -23,6 +23,7 @@ export default function HomePage() {
   const [uploadSubject, setUploadSubject] = useState("");
   const [activeSubject, setActiveSubject] = useState("");
   const [documentError, setDocumentError] = useState("");
+  const [uploadStatus, setUploadStatus] = useState("");
   const [isUploading, setIsUploading] = useState(false);
   const [error, setError] = useState("");
   const [isLoading, setIsLoading] = useState(false);
@@ -232,36 +233,55 @@ export default function HomePage() {
   async function uploadDocuments(event) {
     event.preventDefault();
     const form = event.currentTarget;
-    const files = [
+    const selectedFiles = [
       ...Array.from(form.elements.files.files),
       ...Array.from(form.elements.folder.files),
-    ].filter((file) => !file.name.startsWith("~$") && file.name.toLowerCase().endsWith(".doc"));
-    if (!files.length || !activeOrganizationId) return;
+    ];
+    const files = selectedFiles.filter(
+      (file) => !file.name.startsWith("~$") && file.name.toLowerCase().endsWith(".doc"),
+    );
+    if (!activeOrganizationId) return;
+    if (!files.length) {
+      setDocumentError("В выборе нет подходящих файлов .doc.");
+      return;
+    }
     setIsUploading(true);
     setDocumentError("");
+    setUploadStatus("");
+    let uploaded = 0;
+    const failures = [];
     try {
-      for (const file of files) {
+      for (const [index, file] of files.entries()) {
+        setUploadStatus(`Загружаем ${index + 1} из ${files.length}: ${file.name}`);
         const folderSubject = file.webkitRelativePath?.split("/")[0];
         const subject = folderSubject || uploadSubject.trim();
         if (!subject) {
-          throw new Error("Для отдельных файлов укажите предмет перед загрузкой.");
+          failures.push(`${file.name}: укажите предмет перед загрузкой`);
+          continue;
         }
         const formData = new FormData();
         formData.append("file", file);
         formData.append("subject", subject);
-        const response = await fetch(
-          `${API_BASE_URL}/api/v1/knowledge/${activeOrganizationId}/documents`,
-          {
-            method: "POST",
-            headers: { Authorization: `Bearer ${sessionStorage.getItem(TOKEN_KEY)}` },
-            body: formData,
-          },
-        );
-        if (!response.ok) {
-          const result = await response.json();
-          throw new Error(`${file.name}: ${result.detail || "ошибка загрузки"}`);
+        try {
+          const response = await fetch(
+            `${API_BASE_URL}/api/v1/knowledge/${activeOrganizationId}/documents`,
+            {
+              method: "POST",
+              headers: { Authorization: `Bearer ${sessionStorage.getItem(TOKEN_KEY)}` },
+              body: formData,
+            },
+          );
+          if (response.ok) {
+            uploaded += 1;
+          } else {
+            const result = await response.json();
+            failures.push(`${file.name}: ${result.detail || "ошибка загрузки"}`);
+          }
+        } catch (requestError) {
+          failures.push(`${file.name}: ${requestError.message || "ошибка сети"}`);
         }
       }
+      form.reset();
       const response = await fetch(
         `${API_BASE_URL}/api/v1/knowledge/${activeOrganizationId}/documents`,
         { headers: { Authorization: `Bearer ${sessionStorage.getItem(TOKEN_KEY)}` } },
@@ -269,10 +289,12 @@ export default function HomePage() {
       const nextDocuments = await response.json();
       setDocuments(nextDocuments);
       const firstSubject = files[0].webkitRelativePath?.split("/")[0] || uploadSubject.trim();
-      setActiveSubject(firstSubject);
-      form.reset();
+      if (firstSubject) setActiveSubject(firstSubject);
+      setUploadStatus(`Загружено ${uploaded} из ${files.length} документов.`);
+      if (failures.length) setDocumentError(failures.join("\n"));
     } catch (requestError) {
       setDocumentError(requestError.message || "Не удалось загрузить материал.");
+      setUploadStatus(uploaded ? `Успешно загружено до ошибки: ${uploaded}.` : "");
     } finally {
       setIsUploading(false);
     }
@@ -363,6 +385,7 @@ export default function HomePage() {
                 </form>
               )}
               {documentError && <p className="error-message" role="alert">{documentError}</p>}
+              {uploadStatus && <p className="empty-state" role="status">{uploadStatus}</p>}
               <ul className="document-list">
                 {documents.map((document) => (
                   <li key={document.id}>

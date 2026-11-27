@@ -271,6 +271,7 @@ a {
   margin: 8px 0 0;
   color: #a32626;
   font-size: 13px;
+  white-space: pre-line;
 }
 
 .account-card .intro {
