@@ -7,6 +7,7 @@ from department_ai.core.config.settings import Settings
 from department_ai.infrastructure.database.base import Base
 from department_ai.modules.ai_assistant.infrastructure import models as ai_models  # noqa: F401
 from department_ai.modules.identity.infrastructure import models  # noqa: F401
+from department_ai.modules.knowledge.infrastructure import models as knowledge_models  # noqa: F401
 
 config = context.config
 if config.config_file_name is not None:

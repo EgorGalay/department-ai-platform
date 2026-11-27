@@ -358,6 +358,71 @@ a {
   font-size: 12px;
 }
 
+.knowledge-panel {
+  margin-top: 30px;
+  padding-top: 24px;
+  border-top: 1px solid var(--line);
+}
+
+.knowledge-panel .eyebrow {
+  margin-bottom: 6px;
+  color: var(--blue);
+}
+
+.knowledge-panel h2 {
+  margin: 0;
+}
+
+.upload-form {
+  display: grid;
+  gap: 10px;
+  margin: 16px 0;
+}
+
+.upload-form label {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.upload-form input {
+  width: 100%;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: #fff;
+  color: var(--muted);
+}
+
+.upload-form .primary-button {
+  justify-self: start;
+}
+
+.document-list,
+.message-sources {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.document-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 12px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  overflow-wrap: anywhere;
+}
+
+.message-sources {
+  margin-top: 10px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
 .chat-panel {
   margin-top: 30px;
   padding-top: 24px;

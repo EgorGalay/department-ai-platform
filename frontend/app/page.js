@@ -19,6 +19,9 @@ export default function HomePage() {
   const [draft, setDraft] = useState("");
   const [chatError, setChatError] = useState("");
   const [isSending, setIsSending] = useState(false);
+  const [documents, setDocuments] = useState([]);
+  const [documentError, setDocumentError] = useState("");
+  const [isUploading, setIsUploading] = useState(false);
   const [error, setError] = useState("");
   const [isLoading, setIsLoading] = useState(false);
 
@@ -64,6 +67,19 @@ export default function HomePage() {
       isCurrent = false;
     };
   }, [profile]);
+
+  useEffect(() => {
+    if (!activeOrganizationId || !profile) return;
+    const token = sessionStorage.getItem(TOKEN_KEY);
+    fetch(`${API_BASE_URL}/api/v1/knowledge/${activeOrganizationId}/documents`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+      .then(async (response) => {
+        if (!response.ok) throw new Error("Не удалось загрузить список материалов.");
+        setDocuments(await response.json());
+      })
+      .catch((requestError) => setDocumentError(requestError.message));
+  }, [activeOrganizationId, profile]);
 
   async function loadProfile(token) {
     try {
@@ -176,6 +192,16 @@ export default function HomePage() {
             return next;
           });
         }
+        if (data.sources) {
+          setMessages((current) => {
+            const next = [...current];
+            const lastIndex = next.length - 1;
+            if (next[lastIndex]?.role === "assistant") {
+              next[lastIndex] = { ...next[lastIndex], sources: data.sources };
+            }
+            return next;
+          });
+        }
         if (data.conversation_id) setConversationId(data.conversation_id);
       }
 
@@ -192,6 +218,43 @@ export default function HomePage() {
       setChatError(requestError.message || "Не удалось связаться с backend.");
     } finally {
       setIsSending(false);
+    }
+  }
+
+  async function uploadDocuments(event) {
+    event.preventDefault();
+    const files = Array.from(event.currentTarget.elements.files.files);
+    if (!files.length || !activeOrganizationId) return;
+    setIsUploading(true);
+    setDocumentError("");
+    try {
+      for (const file of files) {
+        if (file.name.startsWith("~$")) continue;
+        const form = new FormData();
+        form.append("file", file);
+        const response = await fetch(
+          `${API_BASE_URL}/api/v1/knowledge/${activeOrganizationId}/documents`,
+          {
+            method: "POST",
+            headers: { Authorization: `Bearer ${sessionStorage.getItem(TOKEN_KEY)}` },
+            body: form,
+          },
+        );
+        if (!response.ok) {
+          const result = await response.json();
+          throw new Error(`${file.name}: ${result.detail || "ошибка загрузки"}`);
+        }
+      }
+      const response = await fetch(
+        `${API_BASE_URL}/api/v1/knowledge/${activeOrganizationId}/documents`,
+        { headers: { Authorization: `Bearer ${sessionStorage.getItem(TOKEN_KEY)}` } },
+      );
+      setDocuments(await response.json());
+      event.target.reset();
+    } catch (requestError) {
+      setDocumentError(requestError.message || "Не удалось загрузить материал.");
+    } finally {
+      setIsUploading(false);
     }
   }
 
@@ -249,6 +312,37 @@ export default function HomePage() {
             </div>
           )}
           {profile.memberships.length > 0 && (
+            <section className="knowledge-panel" aria-label="Материалы базы знаний">
+              <div className="chat-heading">
+                <div>
+                  <p className="eyebrow">База знаний</p>
+                  <h2>Лекционные материалы</h2>
+                </div>
+              </div>
+              {profile.memberships.some((membership) =>
+                membership.organization_id === activeOrganizationId && ["admin", "teacher"].includes(membership.role),
+              ) && (
+                <form className="upload-form" onSubmit={uploadDocuments}>
+                  <label htmlFor="lecture-files">Загрузите файлы Word (.doc)</label>
+                  <input id="lecture-files" name="files" type="file" accept=".doc,application/msword" multiple required />
+                  <button className="primary-button" disabled={isUploading} type="submit">
+                    {isUploading ? "Индексируем материалы…" : "Загрузить в базу знаний"}
+                  </button>
+                </form>
+              )}
+              {documentError && <p className="error-message" role="alert">{documentError}</p>}
+              <ul className="document-list">
+                {documents.map((document) => (
+                  <li key={document.id}>
+                    <span>{document.filename}</span>
+                    <span className="role-label">{document.chunk_count} фрагм.</span>
+                  </li>
+                ))}
+                {documents.length === 0 && <li className="empty-state">Материалы пока не загружены.</li>}
+              </ul>
+            </section>
+          )}
+          {profile.memberships.length > 0 && (
             <section className="chat-panel" aria-label="Чат с AI-помощником">
               <div className="chat-heading">
                 <div>
@@ -286,6 +380,15 @@ export default function HomePage() {
                   <article className={`chat-message ${item.role}`} key={`${index}-${item.role}`}>
                     <span>{item.role === "user" ? "Вы" : "Qwen"}</span>
                     <p>{item.content}</p>
+                    {item.sources?.length > 0 && (
+                      <ul className="message-sources">
+                        {item.sources.map((source, sourceIndex) => (
+                          <li key={`${source.filename}-${source.chunk_index}-${sourceIndex}`}>
+                            {source.filename}, фрагмент {source.chunk_index}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
                   </article>
                 ))}
                 {isSending && <p className="chat-empty">Qwen готовит ответ…</p>}

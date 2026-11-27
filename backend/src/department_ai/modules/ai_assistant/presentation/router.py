@@ -17,6 +17,7 @@ from department_ai.modules.ai_assistant.infrastructure.models import (
 from department_ai.modules.ai_assistant.presentation.schemas import ChatRequest
 from department_ai.modules.identity.infrastructure.models import OrganizationMembership
 from department_ai.modules.identity.presentation.dependencies import CurrentUser, DatabaseSession
+from department_ai.modules.knowledge.infrastructure.service import KnowledgeService
 
 router = APIRouter(prefix="/ai", tags=["AI Assistant"])
 
@@ -84,10 +85,34 @@ def chat(
         )
     )
     session.commit()
+    service = KnowledgeService(settings)
+    try:
+        matches = service.search(payload.organization_id, payload.message)
+    except (HTTPError, URLError, TimeoutError, ValueError, RuntimeError):
+        matches = []
+    sources: list[dict[str, object]] = []
+    for point in matches:
+        point_payload = point.get("payload")
+        if isinstance(point_payload, dict):
+            sources.append(point_payload)
+    context = "\n\n".join(
+        f"Источник: {source.get('filename')}, фрагмент {source.get('chunk_index')}\n"
+        f"{source.get('text')}"
+        for source in sources
+    )
+    system_message = {
+        "role": "system",
+        "content": (
+            "Отвечай на русском языке. Используй историю диалога. Если ниже есть выдержки из "
+            "материалов организации, опирайся на них, отделяй факты источников от предположений "
+            "и не выдумывай цитаты. Если выдержек нет, ответь на основе общих знаний.\n\n"
+            f"Материалы организации:\n{context or 'Подходящие фрагменты не найдены.'}"
+        ),
+    }
     body = json.dumps(
         {
             "model": settings.ollama_model,
-            "messages": [*history, {"role": "user", "content": payload.message}],
+            "messages": [system_message, *history, {"role": "user", "content": payload.message}],
             "stream": True,
             "think": settings.ollama_think,
             "keep_alive": settings.ollama_keep_alive,
@@ -137,6 +162,15 @@ def chat(
             )
         )
         session.commit()
-        yield f"data: {json.dumps({'conversation_id': str(conversation_id), 'done': True})}\n\n"
+        citations = [
+            {"filename": source.get("filename"), "chunk_index": source.get("chunk_index")}
+            for source in sources
+        ]
+        completion = {
+            "conversation_id": str(conversation_id),
+            "sources": citations,
+            "done": True,
+        }
+        yield f"data: {json.dumps(completion, ensure_ascii=False)}\n\n"
 
     return StreamingResponse(stream_response(), media_type="text/event-stream")

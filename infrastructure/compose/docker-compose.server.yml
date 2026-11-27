@@ -1,4 +1,17 @@
 services:
+  qdrant:
+    image: qdrant/qdrant:latest
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:6333:6333"
+    volumes:
+      - server_qdrant_data:/qdrant/storage
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c '</dev/tcp/127.0.0.1/6333'"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
   database:
     image: postgres:17-alpine
     restart: unless-stopped
@@ -30,6 +43,8 @@ services:
     depends_on:
       database:
         condition: service_healthy
+      qdrant:
+        condition: service_healthy
 
   frontend:
     build:
@@ -44,3 +59,4 @@ services:
 
 volumes:
   server_postgres_data:
+  server_qdrant_data:

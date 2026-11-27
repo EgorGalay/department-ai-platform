@@ -1,0 +1,102 @@
+from datetime import datetime
+from typing import Annotated
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from pydantic import BaseModel
+from sqlalchemy import select
+
+from department_ai.core.config.settings import Settings, get_settings
+from department_ai.modules.identity.infrastructure.models import OrganizationMembership
+from department_ai.modules.identity.presentation.dependencies import (
+    CurrentUser,
+    DatabaseSession,
+)
+from department_ai.modules.knowledge.infrastructure.models import KnowledgeDocument
+from department_ai.modules.knowledge.infrastructure.service import KnowledgeService
+
+router = APIRouter(prefix="/knowledge", tags=["Knowledge Base"])
+
+
+class DocumentResponse(BaseModel):
+    id: UUID
+    filename: str
+    chunk_count: int
+    created_at: datetime
+
+
+@router.get("/{organization_id}/documents", response_model=list[DocumentResponse])
+def list_documents(
+    organization_id: UUID,
+    current_user: CurrentUser,
+    session: DatabaseSession,
+) -> list[KnowledgeDocument]:
+    _membership(current_user.id, organization_id, session)
+    return list(
+        session.scalars(
+            select(KnowledgeDocument)
+            .where(KnowledgeDocument.organization_id == organization_id)
+            .order_by(KnowledgeDocument.created_at.desc())
+        )
+    )
+
+
+@router.post(
+    "/{organization_id}/documents",
+    response_model=DocumentResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def upload_document(
+    organization_id: UUID,
+    current_user: CurrentUser,
+    session: DatabaseSession,
+    settings: Annotated[Settings, Depends(get_settings)],
+    file: Annotated[UploadFile, File()],
+) -> KnowledgeDocument:
+    membership = _membership(current_user.id, organization_id, session)
+    if membership.role not in {"admin", "teacher"}:
+        raise HTTPException(status_code=403, detail="Преподавательские права обязательны")
+    filename = (file.filename or "").replace("\\", "/").rsplit("/", 1)[-1]
+    if filename.startswith("~$"):
+        raise HTTPException(status_code=400, detail="Временный файл Word загружать нельзя")
+    if not filename.lower().endswith(".doc"):
+        raise HTTPException(status_code=400, detail="Поддерживаются файлы Word .doc")
+    content = await file.read(25 * 1024 * 1024 + 1)
+    if len(content) > 25 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="Размер файла превышает 25 МБ")
+
+    service = KnowledgeService(settings)
+    try:
+        text = service.read_doc(content)
+        chunks = service.split_text(text)
+        if not chunks:
+            raise ValueError("В документе не найден текст")
+        document = KnowledgeDocument(
+            organization_id=organization_id,
+            filename=filename,
+            chunk_count=len(chunks),
+        )
+        session.add(document)
+        session.flush()
+        service.index_document(document.id, organization_id, filename, chunks)
+        session.commit()
+        return document
+    except (ValueError, RuntimeError) as error:
+        session.rollback()
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    except Exception as error:
+        session.rollback()
+        raise HTTPException(
+            status_code=503, detail="Не удалось проиндексировать документ"
+        ) from error
+    finally:
+        await file.close()
+
+
+def _membership(
+    user_id: UUID, organization_id: UUID, session: DatabaseSession
+) -> OrganizationMembership:
+    membership = session.get(OrganizationMembership, (user_id, organization_id))
+    if membership is None:
+        raise HTTPException(status_code=403, detail="Нет доступа к организации")
+    return membership
