@@ -3,7 +3,7 @@
 import sqlalchemy as sa
 from alembic import op
 
-revision = "0005_add_knowledge_document_subject"
+revision = "0005_knowledge_subject"
 down_revision = "0004_add_knowledge_documents"
 branch_labels = None
 depends_on = None
