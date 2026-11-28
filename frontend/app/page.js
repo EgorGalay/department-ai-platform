@@ -1,6 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import ReactMarkdown from "react-markdown";
+import rehypeKatex from "rehype-katex";
+import remarkMath from "remark-math";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000";
 const TOKEN_KEY = "department-ai-access-token";
@@ -452,7 +455,14 @@ export default function HomePage() {
                 {messages.map((item, index) => (
                   <article className={`chat-message ${item.role}`} key={`${index}-${item.role}`}>
                     <span>{item.role === "user" ? "Вы" : "Qwen"}</span>
-                    <p>{item.content}</p>
+                    <div className="markdown-content">
+                      <ReactMarkdown
+                        remarkPlugins={[remarkMath]}
+                        rehypePlugins={[[rehypeKatex, { throwOnError: false }]]}
+                      >
+                        {item.content}
+                      </ReactMarkdown>
+                    </div>
                     {item.sources?.length > 0 && (
                       <ul className="message-sources">
                         {item.sources.map((source, sourceIndex) => (

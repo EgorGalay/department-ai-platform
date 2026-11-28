@@ -519,6 +519,41 @@ a {
   white-space: pre-wrap;
 }
 
+.markdown-content > :first-child {
+  margin-top: 0;
+}
+
+.markdown-content > :last-child {
+  margin-bottom: 0;
+}
+
+.markdown-content h1,
+.markdown-content h2,
+.markdown-content h3 {
+  margin: 12px 0 6px;
+  font-size: 1em;
+}
+
+.markdown-content ul,
+.markdown-content ol {
+  margin: 8px 0;
+  padding-left: 22px;
+}
+
+.markdown-content li + li {
+  margin-top: 4px;
+}
+
+.markdown-content pre,
+.katex-display {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.katex-display {
+  padding: 4px 0;
+}
+
 .chat-form {
   display: flex;
   align-items: flex-end;
