@@ -165,7 +165,7 @@ class KnowledgeService:
             {
                 "query": vector,
                 "filter": {"must": conditions},
-                "limit": 5,
+                "limit": 10,
                 "with_payload": True,
             }
         ).encode()
@@ -176,7 +176,16 @@ class KnowledgeService:
         if not isinstance(query_result, dict):
             return []
         points = query_result.get("points")
-        return points if isinstance(points, list) else []
+        if not isinstance(points, list):
+            return []
+        relevant_points: list[dict[str, object]] = []
+        for point in points:
+            if not isinstance(point, dict):
+                continue
+            score = point.get("score")
+            if isinstance(score, (int, float)) and score >= self.settings.rag_min_score:
+                relevant_points.append(point)
+        return relevant_points[:5]
 
     @staticmethod
     def _request(url: str, data: bytes | None = None, method: str | None = None) -> dict[str, Any]:

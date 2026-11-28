@@ -25,6 +25,7 @@ class Settings(BaseSettings):
     embedding_model: str = "bge-m3:latest"
     embedding_dimensions: int = Field(default=1024, gt=0)
     qdrant_url: str = "http://127.0.0.1:6333"
+    rag_min_score: float = Field(default=0.45, ge=0, le=1)
 
     @model_validator(mode="after")
     def validate_production_secret(self) -> Self:
