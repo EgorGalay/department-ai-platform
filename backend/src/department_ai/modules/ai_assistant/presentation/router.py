@@ -129,6 +129,25 @@ def chat(
     )
 
     def stream_response() -> Iterator[str]:
+        if not sources:
+            answer = (
+                "В материалах выбранного предмета не найден подтверждающий ответ фрагмент. "
+                "Попробуйте переформулировать вопрос или выберите другой предмет."
+            )
+            session.add(
+                ConversationMessage(
+                    conversation_id=conversation_id,
+                    role="assistant",
+                    content=answer,
+                    created_at=datetime.now(UTC),
+                )
+            )
+            session.commit()
+            yield f"data: {json.dumps({'token': answer}, ensure_ascii=False)}\n\n"
+            completion = {"conversation_id": str(conversation_id), "sources": [], "done": True}
+            yield f"data: {json.dumps(completion, ensure_ascii=False)}\n\n"
+            return
+
         answer_parts: list[str] = []
         try:
             with urlopen(request, timeout=settings.ollama_timeout_seconds) as response:
