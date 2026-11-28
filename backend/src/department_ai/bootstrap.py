@@ -14,6 +14,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_origins=app_settings.cors_origins,
         allow_methods=["*"],
         allow_headers=["*"],
+        expose_headers=["X-Formatting-Report"],
     )
     app.include_router(api_router, prefix=app_settings.api_v1_prefix)
     return app

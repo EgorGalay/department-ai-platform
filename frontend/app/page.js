@@ -28,6 +28,9 @@ export default function HomePage() {
   const [documentError, setDocumentError] = useState("");
   const [uploadStatus, setUploadStatus] = useState("");
   const [isUploading, setIsUploading] = useState(false);
+  const [isFormatting, setIsFormatting] = useState(false);
+  const [formatStatus, setFormatStatus] = useState("");
+  const [formatError, setFormatError] = useState("");
   const [error, setError] = useState("");
   const [isLoading, setIsLoading] = useState(false);
 
@@ -303,6 +306,50 @@ export default function HomePage() {
     }
   }
 
+  async function formatDiploma(event) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const file = form.elements.file.files[0];
+    setFormatError("");
+    setFormatStatus("");
+    if (!file) {
+      setFormatError("Выберите документ .docx.");
+      return;
+    }
+
+    setIsFormatting(true);
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      const response = await fetch(`${API_BASE_URL}/api/v1/documents/format`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${sessionStorage.getItem(TOKEN_KEY)}` },
+        body: formData,
+      });
+      if (!response.ok) {
+        const result = await response.json();
+        throw new Error(result.detail || "Не удалось оформить документ.");
+      }
+
+      const documentBlob = await response.blob();
+      const downloadUrl = URL.createObjectURL(documentBlob);
+      const link = document.createElement("a");
+      link.href = downloadUrl;
+      link.download = `${file.name.replace(/\.docx$/i, "")}_formatted.docx`;
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
+      const report = response.headers.get("X-Formatting-Report") || "";
+      const paragraphs = report.match(/paragraphs=(\d+)/)?.[1] || "0";
+      const headings = report.match(/headings=(\d+)/)?.[1] || "0";
+      setFormatStatus(`Файл оформлен. Обработано абзацев: ${paragraphs}; распознано заголовков: ${headings}.`);
+      form.reset();
+    } catch (requestError) {
+      setFormatError(requestError.message || "Не удалось связаться с backend.");
+    } finally {
+      setIsFormatting(false);
+    }
+  }
+
   const availableSubjects = [...new Set(documents.map((document) => document.subject))].sort();
 
   return (
@@ -333,6 +380,27 @@ export default function HomePage() {
           ) : (
             <p className="empty-state">Пока нет членства в организациях.</p>
           )}
+          <section className="knowledge-panel" aria-label="Оформление дипломной работы">
+            <div className="chat-heading">
+              <div>
+                <p className="eyebrow">Документы</p>
+                <h2>Оформление дипломной работы</h2>
+              </div>
+            </div>
+            <p className="empty-state">
+              Для .docx применяются A4, поля шаблона ФРиКТ БГУ, Times New Roman 14, полуторный интервал и
+              абзацный отступ. Текст сохраняется; отсутствующие титульный лист, оглавление и нумерация не добавляются.
+            </p>
+            <form className="upload-form" onSubmit={formatDiploma}>
+              <label htmlFor="diploma-file">Документ Word (.docx), до 25 МБ</label>
+              <input id="diploma-file" name="file" type="file" accept=".docx" />
+              <button className="primary-button" disabled={isFormatting} type="submit">
+                {isFormatting ? "Оформляем документ…" : "Оформить и скачать"}
+              </button>
+            </form>
+            {formatError && <p className="error-message" role="alert">{formatError}</p>}
+            {formatStatus && <p className="empty-state" role="status">{formatStatus}</p>}
+          </section>
           {profile.memberships.some((membership) => membership.role === "admin") && (
             <div className="members-section">
               <h2>Участники организации</h2>
