@@ -11,8 +11,14 @@ function structureWarnings(response) {
   const report = response.headers.get("X-Formatting-Report") || "";
   const missing = report.match(/missing=([^;]*)/)?.[1]?.split(",").filter(Boolean) || [];
   const labels = { introduction: "введение", conclusion: "заключение", references: "список источников" };
+  const headings = Number(report.match(/headings=(\d+)/)?.[1] || 0);
+  const bodyWarning = missing.includes("introduction")
+    ? headings
+      ? " Основной текст оформлен начиная с первого распознанного заголовка."
+      : " Начало основного текста не определено: оформление абзацев сохранено. Добавьте заголовок «Введение» или главы."
+    : "";
   return missing.length
-    ? ` Не найдены названия разделов: ${missing.map((name) => labels[name] || name).join(", ")}. Проверьте структуру.`
+    ? ` Не найдены названия разделов: ${missing.map((name) => labels[name] || name).join(", ")}. Проверьте структуру.${bodyWarning}`
     : " Найдены введение, заключение и список источников. Проверьте содержание разделов.";
 }
 

@@ -113,6 +113,11 @@ class DocxFormatter:
         body_paragraphs = set(body.findall(f"{WORD}p")) if body is not None else set()
         processed = 0
         headings = 0
+        has_introduction = any(
+            " ".join("".join(n.text or "" for n in p.iter(f"{WORD}t")).split()).casefold()
+            == "введение"
+            for p in body_paragraphs
+        )
         in_body = False
         for paragraph in document.iter(f"{WORD}p"):
             processed += 1
@@ -123,7 +128,10 @@ class DocxFormatter:
             if heading_style:
                 cls._set_paragraph_style(paragraph, heading_style)
                 headings += 1
-                if " ".join(text.split()).casefold() == "введение":
+                if (
+                    " ".join(text.split()).casefold() == "введение"
+                    or not has_introduction
+                ):
                     in_body = True
             elif paragraph in body_paragraphs and in_body:
                 cls._format_body_paragraph(paragraph)
