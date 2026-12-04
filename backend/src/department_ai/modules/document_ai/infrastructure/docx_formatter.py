@@ -117,6 +117,8 @@ class DocxFormatter:
         for paragraph in document.iter(f"{WORD}p"):
             processed += 1
             text = "".join(node.text or "" for node in paragraph.iter(f"{WORD}t"))
+            if paragraph not in body_paragraphs:
+                continue
             heading_style = cls._detect_heading(text)
             if heading_style:
                 cls._set_paragraph_style(paragraph, heading_style)
@@ -126,8 +128,9 @@ class DocxFormatter:
             elif paragraph in body_paragraphs and in_body:
                 cls._format_body_paragraph(paragraph)
 
-            for run in paragraph.iter(f"{WORD}r"):
-                cls._set_run_font(run, bold=bool(heading_style))
+            if in_body or heading_style:
+                for run in paragraph.iter(f"{WORD}r"):
+                    cls._set_run_font(run, bold=bool(heading_style))
         return processed, headings
 
     @classmethod
