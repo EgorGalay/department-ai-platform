@@ -36,6 +36,13 @@ class DocxFormatter:
 
     def format(self, content: bytes) -> FormattingResult:
         with ZipFile(BytesIO(content)) as source:
+            entries = source.infolist()
+            if len(entries) > 5000 or sum(item.file_size for item in entries) > 100 * 1024 * 1024:
+                raise ValueError("Распакованный документ превышает лимит 100 МБ или 5000 частей")
+            if len({item.filename for item in entries}) != len(entries):
+                raise ValueError("Документ содержит повторяющиеся части архива")
+            if any(item.flag_bits & 1 for item in entries):
+                raise ValueError("Документ защищён паролем. Сохраните копию без пароля")
             document_xml = source.read("word/document.xml")
             styles_xml = source.read("word/styles.xml")
             document, document_namespaces = self._parse_xml(document_xml)

@@ -41,7 +41,9 @@ async def format_document(
 
     try:
         result = DocxFormatter().format(content)
-    except (BadZipFile, ParseError, KeyError, ValueError) as error:
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    except (BadZipFile, ParseError, KeyError, RuntimeError, NotImplementedError) as error:
         raise HTTPException(
             status_code=422,
             detail="Не удалось прочитать документ. Проверьте, что это корректный файл .docx.",
@@ -96,13 +98,16 @@ async def format_raw_text(
     if not title:
         raise HTTPException(status_code=422, detail="Укажите тему работы")
 
-    source_document = RawTextDocxBuilder().build(
-        text=raw_text,
-        title=title,
-        student_name=student_name or "",
-        group_name=group_name or "",
-        supervisor_name=supervisor_name or "",
-    )
+    try:
+        source_document = RawTextDocxBuilder().build(
+            text=raw_text,
+            title=title,
+            student_name=student_name or "",
+            group_name=group_name or "",
+            supervisor_name=supervisor_name or "",
+        )
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
     result = DocxFormatter().format(source_document)
     return _docx_download(result, "diploma_formatted.docx")
 

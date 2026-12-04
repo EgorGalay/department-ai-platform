@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from datetime import datetime
 from io import BytesIO
 from xml.etree import ElementTree
@@ -24,6 +25,11 @@ class RawTextDocxBuilder:
         group_name: str = "",
         supervisor_name: str = "",
     ) -> bytes:
+        for value in (text, title, student_name, group_name, supervisor_name):
+            if re.search(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]", value):
+                raise ValueError(
+                    "Текст содержит недопустимые символы. Скопируйте его без форматирования"
+                )
         ElementTree.register_namespace("w", WORD_NS)
         ElementTree.register_namespace("r", REL_NS)
         document = ElementTree.Element(f"{WORD}document")
