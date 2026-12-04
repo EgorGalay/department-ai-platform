@@ -266,6 +266,9 @@ class DocxFormatter:
         paragraph_properties = cls._get_or_add(style, f"{WORD}pPr")
         cls._set_spacing(paragraph_properties, first_line="0", line="360", keep_next=True)
         cls._get_or_add(paragraph_properties, f"{WORD}jc").set(f"{WORD}val", alignment)
+        cls._get_or_add(paragraph_properties, f"{WORD}outlineLvl").set(
+            f"{WORD}val", str(int(style_id[-1]) - 1)
+        )
         cls._set_style_font(style, bold=True)
 
     @classmethod

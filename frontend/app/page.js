@@ -396,7 +396,7 @@ export default function HomePage() {
       link.download = "diploma_formatted.docx";
       link.click();
       window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
-      setRawTextStatus("Документ создан и скачивается.");
+      setRawTextStatus("Документ создан: титульная страница, оглавление, номера страниц и стили заголовков. Откройте Word и обновите поля: Ctrl+A, F9. Проверьте титульную страницу, таблицы и формулы.");
       form.reset();
     } catch (requestError) {
       setRawTextError(requestError.message || "Не удалось связаться с backend.");
@@ -458,7 +458,7 @@ export default function HomePage() {
             <h3 className="raw-text-heading">Создать документ из сырого текста</h3>
             <p className="empty-state">
               Вставьте текст или загрузите .txt. Пустые строки разделяют абзацы, заголовки введения и глав
-              будут оформлены автоматически. Оглавление и нумерация страниц пока не создаются.
+              будут оформлены автоматически. Оглавление и номера страниц добавляются автоматически. В Word обновите поля: Ctrl+A, F9.
             </p>
             <form className="upload-form" onSubmit={formatRawText}>
               <label htmlFor="raw-title">Тема дипломной работы</label>

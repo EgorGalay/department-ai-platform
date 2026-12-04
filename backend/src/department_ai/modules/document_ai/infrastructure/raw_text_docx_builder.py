@@ -52,6 +52,15 @@ class RawTextDocxBuilder:
         self._add_paragraph(body, f"Минск, {datetime.now().year}", alignment="center")
 
         self._add_page_break(body)
+        self._add_paragraph(body, "Содержание", alignment="center", bold=True)
+        contents = ElementTree.SubElement(body, f"{WORD}p")
+        field = ElementTree.SubElement(
+            contents, f"{WORD}fldSimple", {f"{WORD}instr": r'TOC \"1-3\"'}
+        )
+        field.set(f"{WORD}instr", r'TOC \o "1-3" \h \z \u')
+        run = ElementTree.SubElement(field, f"{WORD}r")
+        ElementTree.SubElement(run, f"{WORD}t").text = "Обновите оглавление в Word: Ctrl+A, F9."
+        self._add_page_break(body)
         for line in text.replace("\r\n", "\n").replace("\r", "\n").strip().split("\n"):
             self._add_paragraph(body, line.strip(), body_text=True)
 
@@ -102,6 +111,10 @@ class RawTextDocxBuilder:
     def _add_page_settings(body: ElementTree.Element) -> None:
         section = ElementTree.SubElement(body, f"{WORD}sectPr")
         ElementTree.SubElement(
+            section, f"{WORD}footerReference",
+            {f"{WORD}type": "default", f"{{{REL_NS}}}id": "rId2"},
+        )
+        ElementTree.SubElement(
             section,
             f"{WORD}pgSz",
             {f"{WORD}w": "11906", f"{WORD}h": "16838"},
@@ -118,6 +131,8 @@ class RawTextDocxBuilder:
                 f"{WORD}footer": "709",
             },
         )
+
+        ElementTree.SubElement(section, f"{WORD}titlePg")
 
     @staticmethod
     def _package(document: ElementTree.Element) -> bytes:
@@ -158,6 +173,13 @@ class RawTextDocxBuilder:
             },
         )
 
+        for part, kind in (("footer1.xml", "footer"), ("settings.xml", "settings")):
+            ElementTree.SubElement(
+                content_types, f"{{{CONTENT_TYPES_NS}}}Override",
+                {"PartName": f"/word/{part}", "ContentType":
+                 f"application/vnd.openxmlformats-officedocument.wordprocessingml.{kind}+xml"},
+            )
+
         root_relationships = ElementTree.Element(f"{{{PKG_REL_NS}}}Relationships")
         ElementTree.SubElement(
             root_relationships,
@@ -179,6 +201,23 @@ class RawTextDocxBuilder:
             },
         )
 
+        for relation_id, part, kind in (
+            ("rId2", "footer1.xml", "footer"), ("rId3", "settings.xml", "settings")
+        ):
+            ElementTree.SubElement(
+                document_relationships, f"{{{PKG_REL_NS}}}Relationship",
+                {"Id": relation_id, "Type": f"{REL_NS}/{kind}", "Target": part},
+            )
+        footer = ElementTree.Element(f"{WORD}ftr")
+        paragraph = ElementTree.SubElement(footer, f"{WORD}p")
+        properties = ElementTree.SubElement(paragraph, f"{WORD}pPr")
+        ElementTree.SubElement(properties, f"{WORD}jc", {f"{WORD}val": "center"})
+        field = ElementTree.SubElement(paragraph, f"{WORD}fldSimple", {f"{WORD}instr": "PAGE"})
+        run = ElementTree.SubElement(field, f"{WORD}r")
+        ElementTree.SubElement(run, f"{WORD}t").text = "1"
+        settings = ElementTree.Element(f"{WORD}settings")
+        ElementTree.SubElement(settings, f"{WORD}updateFields", {f"{WORD}val": "true"})
+
         styles = ElementTree.Element(f"{WORD}styles")
         normal = ElementTree.SubElement(
             styles,
@@ -195,6 +234,8 @@ class RawTextDocxBuilder:
                 "word/document.xml": document,
                 "word/_rels/document.xml.rels": document_relationships,
                 "word/styles.xml": styles,
+                "word/footer1.xml": footer,
+                "word/settings.xml": settings,
             }
             for name, element in parts.items():
                 archive.writestr(
