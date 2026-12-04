@@ -147,6 +147,36 @@ export default function HomePage() {
     }
   }
 
+  async function renameConversation() {
+    if (!conversationId || isSending || isLoadingHistory) return;
+    const existing = conversations.find((item) => item.id === conversationId);
+    const title = window.prompt("Название диалога (до 120 символов)", existing?.title || "");
+    if (title === null) return;
+    if (!title.trim() || title.trim().length > 120) {
+      setChatError("Название должно содержать от 1 до 120 символов.");
+      return;
+    }
+    setIsLoadingHistory(true);
+    setChatError("");
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/v1/ai/conversations/${conversationId}`, {
+        method: "PATCH",
+        headers: {
+          Authorization: `Bearer ${sessionStorage.getItem(TOKEN_KEY)}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ title: title.trim() }),
+      });
+      if (!response.ok) throw new Error("Не удалось переименовать диалог.");
+      const renamed = await response.json();
+      setConversations((current) => current.map((item) => item.id === renamed.id ? renamed : item));
+    } catch (error) {
+      setChatError(error.message);
+    } finally {
+      setIsLoadingHistory(false);
+    }
+  }
+
   async function deleteConversation() {
     if (!conversationId || isSending || isLoadingHistory) return;
     if (!window.confirm("Удалить этот диалог вместе со всеми сообщениями?")) return;
@@ -661,11 +691,17 @@ export default function HomePage() {
                   <option value="">Новый диалог</option>
                   {conversations.map((conversation) => (
                     <option key={conversation.id} value={conversation.id}>
-                      {new Date(conversation.created_at).toLocaleString("ru-RU")}
+                      {conversation.title} — {new Date(conversation.created_at).toLocaleString("ru-RU")}
                     </option>
                   ))}
                 </select>
               </label>
+              {conversationId && (
+                <button className="secondary-button" type="button"
+                  disabled={isSending || isLoadingHistory} onClick={renameConversation}>
+                  Переименовать диалог
+                </button>
+              )}
               {conversationId && (
                 <button className="secondary-button" type="button"
                   disabled={isSending || isLoadingHistory} onClick={deleteConversation}>

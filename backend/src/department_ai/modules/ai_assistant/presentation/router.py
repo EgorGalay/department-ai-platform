@@ -8,7 +8,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import Response, StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import delete, select
 
 from department_ai.core.config.settings import Settings, get_settings
@@ -26,6 +26,7 @@ router = APIRouter(prefix="/ai", tags=["AI Assistant"])
 
 class ConversationSummary(BaseModel):
     id: UUID
+    title: str
     created_at: datetime
 
 
@@ -67,6 +68,33 @@ def conversation_messages(
             ConversationMessage.conversation_id == conversation_id,
         ).order_by(ConversationMessage.created_at, ConversationMessage.id)
     ))
+
+
+class RenameConversation(BaseModel):
+    title: str = Field(min_length=1, max_length=120)
+
+
+@router.patch("/conversations/{conversation_id}", response_model=ConversationSummary)
+def rename_conversation(
+    conversation_id: UUID, payload: RenameConversation,
+    current_user: CurrentUser, session: DatabaseSession,
+) -> Conversation:
+    title = payload.title.strip()
+    if not title:
+        raise HTTPException(status_code=422, detail="Укажите название диалога")
+    conversation = session.scalar(select(Conversation).where(
+        Conversation.id == conversation_id, Conversation.user_id == current_user.id,
+    ))
+    if conversation is None:
+        raise HTTPException(status_code=404, detail="Диалог не найден")
+    if session.get(
+        OrganizationMembership, (current_user.id, conversation.organization_id)
+    ) is None:
+        raise HTTPException(status_code=403, detail="Нет доступа к организации")
+    conversation.title = title
+    session.commit()
+    session.refresh(conversation)
+    return conversation
 
 
 @router.delete("/conversations/{conversation_id}", status_code=204)
@@ -138,6 +166,7 @@ def chat(
 
     if conversation is None:
         conversation = Conversation(
+            title=" ".join(payload.message.split())[:120] or "Без названия",
             organization_id=payload.organization_id,
             user_id=current_user.id,
         )
