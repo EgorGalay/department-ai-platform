@@ -7,9 +7,9 @@ from urllib.request import Request, urlopen
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from fastapi.responses import StreamingResponse
+from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import delete, select
 
 from department_ai.core.config.settings import Settings, get_settings
 from department_ai.modules.ai_assistant.infrastructure.models import (
@@ -67,6 +67,27 @@ def conversation_messages(
             ConversationMessage.conversation_id == conversation_id,
         ).order_by(ConversationMessage.created_at, ConversationMessage.id)
     ))
+
+
+@router.delete("/conversations/{conversation_id}", status_code=204)
+def delete_conversation(
+    conversation_id: UUID, current_user: CurrentUser, session: DatabaseSession,
+) -> Response:
+    conversation = session.scalar(select(Conversation).where(
+        Conversation.id == conversation_id, Conversation.user_id == current_user.id,
+    ))
+    if conversation is None:
+        raise HTTPException(status_code=404, detail="Диалог не найден")
+    if session.get(
+        OrganizationMembership, (current_user.id, conversation.organization_id)
+    ) is None:
+        raise HTTPException(status_code=403, detail="Нет доступа к организации")
+    session.execute(delete(ConversationMessage).where(
+        ConversationMessage.conversation_id == conversation_id,
+    ))
+    session.delete(conversation)
+    session.commit()
+    return Response(status_code=204)
 
 
 @router.post("/chat")

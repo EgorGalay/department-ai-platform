@@ -147,6 +147,27 @@ export default function HomePage() {
     }
   }
 
+  async function deleteConversation() {
+    if (!conversationId || isSending || isLoadingHistory) return;
+    if (!window.confirm("Удалить этот диалог вместе со всеми сообщениями?")) return;
+    const deletedId = conversationId;
+    setIsLoadingHistory(true);
+    setChatError("");
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/v1/ai/conversations/${deletedId}`, {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${sessionStorage.getItem(TOKEN_KEY)}` },
+      });
+      if (!response.ok) throw new Error("Не удалось удалить диалог.");
+      setConversations((current) => current.filter((item) => item.id !== deletedId));
+      startNewConversation();
+    } catch (error) {
+      setChatError(error.message);
+    } finally {
+      setIsLoadingHistory(false);
+    }
+  }
+
   async function loadProfile(token) {
     try {
       const response = await fetch(`${API_BASE_URL}/api/v1/auth/me`, {
@@ -645,7 +666,13 @@ export default function HomePage() {
                   ))}
                 </select>
               </label>
-              {isLoadingHistory && <p role="status">Загружаем историю…</p>}
+              {conversationId && (
+                <button className="secondary-button" type="button"
+                  disabled={isSending || isLoadingHistory} onClick={deleteConversation}>
+                  Удалить диалог
+                </button>
+              )}
+              {isLoadingHistory && <p role="status">Обрабатываем диалог…</p>}
               {availableSubjects.length > 0 && (
                 <label className="organization-select-label" htmlFor="chat-subject">
                   Предмет
