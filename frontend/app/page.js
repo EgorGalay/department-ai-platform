@@ -140,6 +140,7 @@ export default function HomePage() {
       const history = await response.json();
       setMessages(history);
       setConversationId(id);
+      setActiveSubject(conversations.find((item) => item.id === id)?.subject || "");
     } catch (error) {
       setChatError(error.message);
     } finally {
@@ -354,6 +355,11 @@ export default function HomePage() {
       setDocumentError("В выборе нет подходящих файлов .doc.");
       return;
     }
+    const replaceId = form.elements.replace_id?.value || "";
+    if (replaceId && files.length !== 1) {
+      setDocumentError("Для переиндексации выберите ровно один файл.");
+      return;
+    }
     setIsUploading(true);
     setDocumentError("");
     setUploadStatus("");
@@ -371,6 +377,7 @@ export default function HomePage() {
         const formData = new FormData();
         formData.append("file", file);
         formData.append("subject", subject);
+        if (replaceId) formData.append("replace_id", replaceId);
         try {
           const response = await fetch(
             `${API_BASE_URL}/api/v1/knowledge/${activeOrganizationId}/documents`,
@@ -407,6 +414,19 @@ export default function HomePage() {
     } finally {
       setIsUploading(false);
     }
+  }
+
+  async function deleteKnowledgeDocument(id) {
+    if (!window.confirm("Удалить материал и его фрагменты из поиска?")) return;
+    setDocumentError("");
+    try {
+      const response = await fetch(
+        `${API_BASE_URL}/api/v1/knowledge/${activeOrganizationId}/documents/${id}`,
+        { method: "DELETE", headers: { Authorization: `Bearer ${sessionStorage.getItem(TOKEN_KEY)}` } },
+      );
+      if (!response.ok) throw new Error("Не удалось удалить материал. Попробуйте снова.");
+      setDocuments((current) => current.filter((item) => item.id !== id));
+    } catch (error) { setDocumentError(error.message); }
   }
 
   async function formatDiploma(event) {
@@ -630,6 +650,13 @@ export default function HomePage() {
                     placeholder="Например: АГ"
                     value={uploadSubject}
                   />
+                  <label htmlFor="replace-document">Загрузить новый или заменить существующий материал</label>
+                  <select id="replace-document" name="replace_id">
+                    <option value="">Новый материал</option>
+                    {documents.map((item) => <option key={item.id} value={item.id}>
+                      {item.subject} — {item.filename}
+                    </option>)}
+                  </select>
                   <label htmlFor="lecture-files">Выберите отдельные файлы Word (.doc)</label>
                   <input id="lecture-files" name="files" type="file" accept=".doc,application/msword" multiple />
                   <label htmlFor="lecture-folder">Или выберите папку одного/нескольких предметов</label>
@@ -646,6 +673,10 @@ export default function HomePage() {
                   <li key={document.id}>
                     <span>{document.filename}</span>
                     <span className="role-label">{document.subject} · {document.chunk_count} фрагм.</span>
+                    {profile.memberships.some((membership) =>
+                      membership.organization_id === activeOrganizationId && ["admin", "teacher"].includes(membership.role),
+                    ) && <button type="button" className="secondary-button"
+                      onClick={() => deleteKnowledgeDocument(document.id)}>Удалить</button>}
                   </li>
                 ))}
                 {documents.length === 0 && <li className="empty-state">Материалы пока не загружены.</li>}
@@ -722,6 +753,9 @@ export default function HomePage() {
                     value={activeSubject}
                   >
                     <option value="">Все предметы</option>
+                    {activeSubject && !availableSubjects.includes(activeSubject) && (
+                      <option value={activeSubject}>{activeSubject} (материалы недоступны)</option>
+                    )}
                     {availableSubjects.map((subject) => (
                       <option key={subject} value={subject}>{subject}</option>
                     ))}

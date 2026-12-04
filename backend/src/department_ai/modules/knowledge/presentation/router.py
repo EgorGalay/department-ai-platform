@@ -3,6 +3,7 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
+from fastapi.responses import Response
 from pydantic import BaseModel
 from sqlalchemy import select
 
@@ -54,6 +55,7 @@ async def upload_document(
     settings: Annotated[Settings, Depends(get_settings)],
     file: Annotated[UploadFile, File()],
     subject: Annotated[str, Form(min_length=1, max_length=120)],
+    replace_id: Annotated[UUID | None, Form()] = None,
 ) -> KnowledgeDocument:
     membership = _membership(current_user.id, organization_id, session)
     if membership.role not in {"admin", "teacher"}:
@@ -70,6 +72,9 @@ async def upload_document(
     if len(content) > 25 * 1024 * 1024:
         raise HTTPException(status_code=413, detail="Размер файла превышает 25 МБ")
 
+    previous = session.get(KnowledgeDocument, replace_id) if replace_id else None
+    if replace_id and (previous is None or previous.organization_id != organization_id):
+        raise HTTPException(status_code=404, detail="Заменяемый документ не найден")
     service = KnowledgeService(settings)
     try:
         text = service.read_doc(content)
@@ -85,6 +90,9 @@ async def upload_document(
         session.add(document)
         session.flush()
         service.index_document(document.id, organization_id, filename, subject, chunks)
+        if previous is not None:
+            service.delete_document(organization_id, previous.id)
+            session.delete(previous)
         session.commit()
         return document
     except (ValueError, RuntimeError) as error:
@@ -97,6 +105,29 @@ async def upload_document(
         ) from error
     finally:
         await file.close()
+
+
+@router.delete("/{organization_id}/documents/{document_id}", status_code=204)
+def delete_document(
+    organization_id: UUID, document_id: UUID,
+    current_user: CurrentUser, session: DatabaseSession,
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> Response:
+    membership = _membership(current_user.id, organization_id, session)
+    if membership.role not in {"admin", "teacher"}:
+        raise HTTPException(status_code=403, detail="Преподавательские права обязательны")
+    document = session.get(KnowledgeDocument, document_id)
+    if document is None or document.organization_id != organization_id:
+        raise HTTPException(status_code=404, detail="Документ не найден")
+    try:
+        KnowledgeService(settings).delete_document(organization_id, document_id)
+    except Exception as error:
+        raise HTTPException(
+            status_code=503, detail="Не удалось удалить фрагменты из поиска"
+        ) from error
+    session.delete(document)
+    session.commit()
+    return Response(status_code=204)
 
 
 def _membership(

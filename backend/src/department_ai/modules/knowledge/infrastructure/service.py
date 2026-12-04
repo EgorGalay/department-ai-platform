@@ -153,6 +153,20 @@ class KnowledgeService:
                 "PUT",
             )
 
+    def delete_document(self, organization_id: uuid.UUID, document_id: uuid.UUID) -> None:
+        payload = json.dumps({"filter": {"must": [
+            {"key": "organization_id", "match": {"value": str(organization_id)}},
+            {"key": "document_id", "match": {"value": str(document_id)}},
+        ]}}).encode()
+        try:
+            self._request(
+                f"{self.qdrant_url}/collections/{COLLECTION}/points/delete?wait=true",
+                payload, "POST",
+            )
+        except HTTPError as error:
+            if error.code != 404:
+                raise
+
     def search(
         self, organization_id: uuid.UUID, query: str, subject: str | None = None
     ) -> list[dict[str, object]]:

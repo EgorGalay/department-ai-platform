@@ -27,10 +27,12 @@ router = APIRouter(prefix="/ai", tags=["AI Assistant"])
 class ConversationSummary(BaseModel):
     id: UUID
     title: str
+    subject: str | None
     created_at: datetime
 
 
 class StoredMessage(BaseModel):
+    sources: list[dict[str, object]]
     role: str
     content: str
     created_at: datetime
@@ -148,6 +150,10 @@ def chat(
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND, detail="Conversation not found"
             )
+        if conversation.subject != payload.subject:
+            raise HTTPException(
+                status_code=409, detail="Предмет диалога изменился. Начните новый чат"
+            )
         stored_history = list(
             session.scalars(
                 select(ConversationMessage)
@@ -167,6 +173,7 @@ def chat(
     if conversation is None:
         conversation = Conversation(
             title=" ".join(payload.message.split())[:120] or "Без названия",
+            subject=payload.subject,
             organization_id=payload.organization_id,
             user_id=current_user.id,
         )
@@ -271,19 +278,20 @@ def chat(
             yield f"data: {json.dumps({'error': 'Ollama returned an empty response'})}\n\n"
             return
 
+        citations = [
+            {"filename": source.get("filename"), "chunk_index": source.get("chunk_index")}
+            for source in sources
+        ]
         session.add(
             ConversationMessage(
                 conversation_id=conversation_id,
                 role="assistant",
                 content=answer,
+                sources=citations,
                 created_at=datetime.now(UTC),
             )
         )
         session.commit()
-        citations = [
-            {"filename": source.get("filename"), "chunk_index": source.get("chunk_index")}
-            for source in sources
-        ]
         completion = {
             "conversation_id": str(conversation_id),
             "sources": citations,
