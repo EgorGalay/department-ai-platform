@@ -26,9 +26,11 @@ class DocxFormatter:
         re.IGNORECASE,
     )
     _chapter_heading = re.compile(
-        r"^(?:(?i:глава\s+\d+|\d+\.?\s+глава\s+\d+)|"
+        r"^(?:(?i:глава\s+\d+\.?)(?:\s+.+)?|"
+        r"(?i:\d+\.?\s+глава\s+\d+)|"
         r"[1-5]\.\s+[А-ЯЁ0-9\s,.:;—–()\-]{4,})$"
     )
+    _heading_three = re.compile(r"^\d+\.\d+\.\d+\.?\s+\S.+$")
     _heading_two = re.compile(r"^\d+\.\d+\.?\s+\S.+$")
 
     def format(self, content: bytes) -> FormattingResult:
@@ -89,6 +91,7 @@ class DocxFormatter:
         cls._set_normal_style(styles)
         cls._set_heading_style(styles, "Heading1", "center")
         cls._set_heading_style(styles, "Heading2", "left")
+        cls._set_heading_style(styles, "Heading3", "left")
 
         for section in document.iter(f"{WORD}sectPr"):
             cls._set_page_size_and_margins(section)
@@ -121,6 +124,8 @@ class DocxFormatter:
             return None
         if cls._heading_one.fullmatch(normalized) or cls._chapter_heading.fullmatch(normalized):
             return "Heading1"
+        if cls._heading_three.fullmatch(normalized):
+            return "Heading3"
         if cls._heading_two.fullmatch(normalized):
             return "Heading2"
         return None

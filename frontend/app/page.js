@@ -31,6 +31,9 @@ export default function HomePage() {
   const [isFormatting, setIsFormatting] = useState(false);
   const [formatStatus, setFormatStatus] = useState("");
   const [formatError, setFormatError] = useState("");
+  const [isFormattingText, setIsFormattingText] = useState(false);
+  const [rawTextStatus, setRawTextStatus] = useState("");
+  const [rawTextError, setRawTextError] = useState("");
   const [error, setError] = useState("");
   const [isLoading, setIsLoading] = useState(false);
 
@@ -350,6 +353,58 @@ export default function HomePage() {
     }
   }
 
+  async function formatRawText(event) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const rawText = form.elements.text.value.trim();
+    const file = form.elements.raw_file.files[0];
+    setRawTextError("");
+    setRawTextStatus("");
+
+    if (file && rawText) {
+      setRawTextError("Вставьте текст или выберите .txt файл.");
+      return;
+    }
+    if (!file && !rawText) {
+      setRawTextError("Вставьте текст работы или выберите .txt файл.");
+      return;
+    }
+
+    setIsFormattingText(true);
+    try {
+      const formData = new FormData();
+      formData.append("title", form.elements.title.value);
+      formData.append("student_name", form.elements.student_name.value);
+      formData.append("group_name", form.elements.group_name.value);
+      formData.append("supervisor_name", form.elements.supervisor_name.value);
+      if (file) formData.append("file", file);
+      else formData.append("text", rawText);
+
+      const response = await fetch(`${API_BASE_URL}/api/v1/documents/format-text`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${sessionStorage.getItem(TOKEN_KEY)}` },
+        body: formData,
+      });
+      if (!response.ok) {
+        const result = await response.json();
+        throw new Error(result.detail || "Не удалось оформить текст.");
+      }
+
+      const downloadUrl = URL.createObjectURL(await response.blob());
+      const link = document.createElement("a");
+      link.href = downloadUrl;
+      link.download = "diploma_formatted.docx";
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
+      setRawTextStatus("Документ создан и скачивается.");
+      form.reset();
+    } catch (requestError) {
+      setRawTextError(requestError.message || "Не удалось связаться с backend.");
+    } finally {
+      setIsFormattingText(false);
+    }
+  }
+
   const availableSubjects = [...new Set(documents.map((document) => document.subject))].sort();
 
   return (
@@ -400,6 +455,35 @@ export default function HomePage() {
             </form>
             {formatError && <p className="error-message" role="alert">{formatError}</p>}
             {formatStatus && <p className="empty-state" role="status">{formatStatus}</p>}
+            <h3 className="raw-text-heading">Создать документ из сырого текста</h3>
+            <p className="empty-state">
+              Вставьте текст или загрузите .txt. Пустые строки разделяют абзацы, заголовки введения и глав
+              будут оформлены автоматически. Оглавление и нумерация страниц пока не создаются.
+            </p>
+            <form className="upload-form" onSubmit={formatRawText}>
+              <label htmlFor="raw-title">Тема дипломной работы</label>
+              <input id="raw-title" name="title" maxLength={250} required />
+              <label htmlFor="raw-student">ФИО студента</label>
+              <input id="raw-student" name="student_name" maxLength={150} />
+              <label htmlFor="raw-group">Группа</label>
+              <input id="raw-group" name="group_name" maxLength={80} />
+              <label htmlFor="raw-supervisor">Руководитель</label>
+              <input id="raw-supervisor" name="supervisor_name" maxLength={200} />
+              <label htmlFor="raw-file">Или выберите текстовый файл (.txt)</label>
+              <input id="raw-file" name="raw_file" type="file" accept=".txt,text/plain" />
+              <label htmlFor="raw-text">Текст работы, до 5 МБ</label>
+              <textarea
+                id="raw-text"
+                name="text"
+                rows={10}
+                placeholder="Введение&#10;Текст введения…&#10;&#10;Глава 1. НАЗВАНИЕ ГЛАВЫ&#10;Текст главы…"
+              />
+              <button className="primary-button" disabled={isFormattingText} type="submit">
+                {isFormattingText ? "Создаём документ…" : "Создать Word-документ"}
+              </button>
+            </form>
+            {rawTextError && <p className="error-message" role="alert">{rawTextError}</p>}
+            {rawTextStatus && <p className="empty-state" role="status">{rawTextStatus}</p>}
           </section>
           {profile.memberships.some((membership) => membership.role === "admin") && (
             <div className="members-section">

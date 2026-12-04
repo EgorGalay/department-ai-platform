@@ -374,6 +374,11 @@ a {
   margin: 0;
 }
 
+.raw-text-heading {
+  margin: 24px 0 8px;
+  font-size: 17px;
+}
+
 .upload-form {
   display: grid;
   gap: 10px;
@@ -385,13 +390,20 @@ a {
   font-weight: 700;
 }
 
-.upload-form input {
+.upload-form input,
+.upload-form textarea {
   width: 100%;
   padding: 10px;
   border: 1px solid var(--line);
   border-radius: 9px;
   background: #fff;
   color: var(--muted);
+  font: inherit;
+}
+
+.upload-form textarea {
+  min-height: 180px;
+  resize: vertical;
 }
 
 .upload-form .primary-button {
