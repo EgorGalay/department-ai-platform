@@ -4,9 +4,11 @@ from datetime import UTC, datetime
 from typing import Annotated
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import StreamingResponse
+from pydantic import BaseModel
 from sqlalchemy import select
 
 from department_ai.core.config.settings import Settings, get_settings
@@ -20,6 +22,51 @@ from department_ai.modules.identity.presentation.dependencies import CurrentUser
 from department_ai.modules.knowledge.infrastructure.service import KnowledgeService
 
 router = APIRouter(prefix="/ai", tags=["AI Assistant"])
+
+
+class ConversationSummary(BaseModel):
+    id: UUID
+    created_at: datetime
+
+
+class StoredMessage(BaseModel):
+    role: str
+    content: str
+    created_at: datetime
+
+
+@router.get("/conversations", response_model=list[ConversationSummary])
+def list_conversations(
+    organization_id: UUID, current_user: CurrentUser, session: DatabaseSession,
+) -> list[Conversation]:
+    if session.get(OrganizationMembership, (current_user.id, organization_id)) is None:
+        raise HTTPException(status_code=403, detail="Нет доступа к организации")
+    return list(session.scalars(
+        select(Conversation).where(
+            Conversation.organization_id == organization_id,
+            Conversation.user_id == current_user.id,
+        ).order_by(Conversation.created_at.desc(), Conversation.id.desc()).limit(100)
+    ))
+
+
+@router.get("/conversations/{conversation_id}/messages", response_model=list[StoredMessage])
+def conversation_messages(
+    conversation_id: UUID, current_user: CurrentUser, session: DatabaseSession,
+) -> list[ConversationMessage]:
+    conversation = session.scalar(select(Conversation).where(
+        Conversation.id == conversation_id, Conversation.user_id == current_user.id,
+    ))
+    if conversation is None:
+        raise HTTPException(status_code=404, detail="Диалог не найден")
+    if session.get(
+        OrganizationMembership, (current_user.id, conversation.organization_id)
+    ) is None:
+        raise HTTPException(status_code=403, detail="Нет доступа к организации")
+    return list(session.scalars(
+        select(ConversationMessage).where(
+            ConversationMessage.conversation_id == conversation_id,
+        ).order_by(ConversationMessage.created_at, ConversationMessage.id)
+    ))
 
 
 @router.post("/chat")

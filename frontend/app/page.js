@@ -33,6 +33,8 @@ export default function HomePage() {
   const [isLoadingMembers, setIsLoadingMembers] = useState(false);
   const [activeOrganizationId, setActiveOrganizationId] = useState("");
   const [conversationId, setConversationId] = useState(null);
+  const [conversations, setConversations] = useState([]);
+  const [isLoadingHistory, setIsLoadingHistory] = useState(false);
   const [messages, setMessages] = useState([]);
   const [draft, setDraft] = useState("");
   const [chatError, setChatError] = useState("");
@@ -113,6 +115,38 @@ export default function HomePage() {
       .catch((requestError) => setDocumentError(requestError.message));
   }, [activeOrganizationId, profile]);
 
+  useEffect(() => {
+    if (!profile || !activeOrganizationId || isSending) return;
+    let current = true;
+    fetch(`${API_BASE_URL}/api/v1/ai/conversations?organization_id=${activeOrganizationId}`, {
+      headers: { Authorization: `Bearer ${sessionStorage.getItem(TOKEN_KEY)}` },
+    }).then(async (response) => {
+      if (!response.ok) throw new Error("Не удалось загрузить диалоги.");
+      const result = await response.json();
+      if (current) setConversations(result);
+    }).catch((error) => { if (current) setChatError(error.message); });
+    return () => { current = false; };
+  }, [profile, activeOrganizationId, isSending]);
+
+  async function openConversation(id) {
+    if (!id || isSending || isLoadingHistory) return;
+    setIsLoadingHistory(true);
+    setChatError("");
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/v1/ai/conversations/${id}/messages`, {
+        headers: { Authorization: `Bearer ${sessionStorage.getItem(TOKEN_KEY)}` },
+      });
+      if (!response.ok) throw new Error("Не удалось открыть диалог.");
+      const history = await response.json();
+      setMessages(history);
+      setConversationId(id);
+    } catch (error) {
+      setChatError(error.message);
+    } finally {
+      setIsLoadingHistory(false);
+    }
+  }
+
   async function loadProfile(token) {
     try {
       const response = await fetch(`${API_BASE_URL}/api/v1/auth/me`, {
@@ -172,7 +206,7 @@ export default function HomePage() {
   async function sendMessage(event) {
     event.preventDefault();
     const message = draft.trim();
-    if (!message || !activeOrganizationId || isSending) return;
+    if (!message || !activeOrganizationId || isSending || isLoadingHistory) return;
 
     const token = sessionStorage.getItem(TOKEN_KEY);
     setDraft("");
@@ -574,7 +608,7 @@ export default function HomePage() {
                   <p className="eyebrow">AI-помощник</p>
                   <h2>Чат</h2>
                 </div>
-                <button className="secondary-button new-chat-button" onClick={startNewConversation} type="button">
+                <button className="secondary-button new-chat-button" onClick={startNewConversation} disabled={isSending || isLoadingHistory} type="button">
                   Новый чат
                 </button>
               </div>
@@ -583,6 +617,7 @@ export default function HomePage() {
                   Организация
                   <select
                     id="chat-organization"
+                    disabled={isSending || isLoadingHistory}
                     onChange={(event) => {
                       setActiveOrganizationId(event.target.value);
                       startNewConversation();
@@ -597,11 +632,26 @@ export default function HomePage() {
                   </select>
                 </label>
               )}
+              <label className="organization-select-label" htmlFor="saved-conversations">
+                Сохранённые диалоги
+                <select id="saved-conversations" value={conversationId || ""}
+                  disabled={isSending || isLoadingHistory}
+                  onChange={(event) => event.target.value ? openConversation(event.target.value) : startNewConversation()}>
+                  <option value="">Новый диалог</option>
+                  {conversations.map((conversation) => (
+                    <option key={conversation.id} value={conversation.id}>
+                      {new Date(conversation.created_at).toLocaleString("ru-RU")}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {isLoadingHistory && <p role="status">Загружаем историю…</p>}
               {availableSubjects.length > 0 && (
                 <label className="organization-select-label" htmlFor="chat-subject">
                   Предмет
                   <select
                     id="chat-subject"
+                    disabled={isSending || isLoadingHistory}
                     onChange={(event) => {
                       setActiveSubject(event.target.value);
                       startNewConversation();
