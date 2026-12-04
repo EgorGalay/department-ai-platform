@@ -37,7 +37,9 @@ class RawTextDocxBuilder:
             "",
         ):
             self._add_paragraph(body, line, alignment="center")
-        self._add_paragraph(body, title.strip(), alignment="center", bold=True)
+        self._add_paragraph(
+            body, title.strip(), alignment="center", bold=True, space_before=1200
+        )
         self._add_paragraph(body, "Дипломная работа", alignment="center", bold=True)
 
         student_details = [value.strip() for value in (student_name, group_name) if value.strip()]
@@ -74,10 +76,13 @@ class RawTextDocxBuilder:
         alignment: str = "both",
         bold: bool = False,
         body_text: bool = False,
+        space_before: int = 0,
     ) -> None:
         paragraph = ElementTree.SubElement(parent, f"{WORD}p")
         properties = ElementTree.SubElement(paragraph, f"{WORD}pPr")
         spacing = ElementTree.SubElement(properties, f"{WORD}spacing")
+        spacing.set(f"{WORD}before", str(space_before))
+        spacing.set(f"{WORD}after", "0")
         spacing.set(f"{WORD}line", "360")
         spacing.set(f"{WORD}lineRule", "auto")
         if body_text:
