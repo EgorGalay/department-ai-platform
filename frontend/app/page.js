@@ -7,6 +7,15 @@ import remarkMath from "remark-math";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000";
 const TOKEN_KEY = "department-ai-access-token";
+function structureWarnings(response) {
+  const report = response.headers.get("X-Formatting-Report") || "";
+  const missing = report.match(/missing=([^;]*)/)?.[1]?.split(",").filter(Boolean) || [];
+  const labels = { introduction: "введение", conclusion: "заключение", references: "список источников" };
+  return missing.length
+    ? ` Не найдены названия разделов: ${missing.map((name) => labels[name] || name).join(", ")}. Проверьте структуру.`
+    : " Найдены введение, заключение и список источников. Проверьте содержание разделов.";
+}
+
 const ROLE_LABELS = { admin: "Администратор", teacher: "Преподаватель", student: "Студент" };
 
 export default function HomePage() {
@@ -344,7 +353,7 @@ export default function HomePage() {
       const report = response.headers.get("X-Formatting-Report") || "";
       const paragraphs = report.match(/paragraphs=(\d+)/)?.[1] || "0";
       const headings = report.match(/headings=(\d+)/)?.[1] || "0";
-      setFormatStatus(`Файл оформлен. Обработано абзацев: ${paragraphs}; распознано заголовков: ${headings}.`);
+      setFormatStatus(`Файл оформлен. Обработано абзацев: ${paragraphs}; распознано заголовков: ${headings}.${structureWarnings(response)}`);
       form.reset();
     } catch (requestError) {
       setFormatError(requestError.message || "Не удалось связаться с backend.");
@@ -396,7 +405,7 @@ export default function HomePage() {
       link.download = "diploma_formatted.docx";
       link.click();
       window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
-      setRawTextStatus("Документ создан: титульная страница, оглавление, номера страниц и стили заголовков. Откройте Word и обновите поля: Ctrl+A, F9. Проверьте титульную страницу, таблицы и формулы.");
+      setRawTextStatus("Документ создан: титульная страница, оглавление, номера страниц и стили заголовков. Откройте Word и обновите поля: Ctrl+A, F9. Проверьте титульную страницу, таблицы и формулы." + structureWarnings(response));
       form.reset();
     } catch (requestError) {
       setRawTextError(requestError.message || "Не удалось связаться с backend.");

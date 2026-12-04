@@ -111,7 +111,8 @@ def _docx_download(content: FormattingResult, filename: str) -> StreamingRespons
     headers = {
         "Content-Disposition": f"attachment; filename*=UTF-8''{quote(filename)}",
         "X-Formatting-Report": (
-            f"paragraphs={content.paragraphs_processed};headings={content.headings_detected}"
+            f"paragraphs={content.paragraphs_processed};headings={content.headings_detected};"
+            f"missing={','.join(content.missing_sections)}"
         ),
     }
     return StreamingResponse(

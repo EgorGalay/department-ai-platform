@@ -15,6 +15,7 @@ class FormattingResult:
     content: bytes
     paragraphs_processed: int
     headings_detected: int
+    missing_sections: tuple[str, ...] = ()
 
 
 class DocxFormatter:
@@ -41,6 +42,18 @@ class DocxFormatter:
             styles, styles_namespaces = self._parse_xml(styles_xml)
 
             paragraphs_processed, headings_detected = self._format_document(document, styles)
+            titles = {
+                " ".join("".join(n.text or "" for n in p.iter(f"{WORD}t")).split()).casefold()
+                for p in document.iter(f"{WORD}p")
+            }
+            required = {
+                "introduction": {"введение"},
+                "conclusion": {"заключение"},
+                "references": {
+                    "список использованных источников", "список литературы", "литература"
+                },
+            }
+            missing = tuple(name for name, variants in required.items() if not titles & variants)
             output = BytesIO()
             with ZipFile(output, "w", compression=ZIP_DEFLATED) as destination:
                 for item in source.infolist():
@@ -55,7 +68,7 @@ class DocxFormatter:
                         data = source.read(item.filename)
                     destination.writestr(item, data)
 
-        return FormattingResult(output.getvalue(), paragraphs_processed, headings_detected)
+        return FormattingResult(output.getvalue(), paragraphs_processed, headings_detected, missing)
 
     @classmethod
     def _parse_xml(
