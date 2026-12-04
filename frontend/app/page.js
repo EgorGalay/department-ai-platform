@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import rehypeKatex from "rehype-katex";
 import remarkMath from "remark-math";
+import WorkspaceNavigation, { SECTIONS } from "./components/WorkspaceNavigation";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000";
 const TOKEN_KEY = "department-ai-access-token";
@@ -25,6 +26,7 @@ function structureWarnings(response) {
 const ROLE_LABELS = { admin: "Администратор", teacher: "Преподаватель", student: "Студент" };
 
 export default function HomePage() {
+  const [activeSection, setActiveSection] = useState("chat");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [profile, setProfile] = useState(null);
@@ -528,7 +530,7 @@ export default function HomePage() {
   const availableSubjects = [...new Set(documents.map((document) => document.subject))].sort();
 
   return (
-    <main className="page-shell">
+    <main className={`page-shell ${profile ? "workspace-shell" : "login-shell"}`}>
       <header className="topbar">
         <a className="brand" href="/">
           <span className="brand-mark">D</span>
@@ -538,7 +540,18 @@ export default function HomePage() {
       </header>
 
       {profile ? (
-        <section className="account-card" aria-labelledby="account-title">
+        <div className="workspace-layout">
+        <WorkspaceNavigation active={activeSection} onChange={setActiveSection}
+          profile={profile} onLogout={handleLogout} />
+        <section className="account-card" aria-labelledby="workspace-title">
+          <header className="workspace-heading">
+            <div><p className="eyebrow">Платформа кафедры</p>
+              <h1 id="workspace-title">{SECTIONS.find((item) => item.id === activeSection)?.label}</h1>
+              <p>{SECTIONS.find((item) => item.id === activeSection)?.description}</p>
+            </div>
+            <span className="workspace-badge">Ваше пространство</span>
+          </header>
+          <div hidden={activeSection !== "organization"}>
           <p className="eyebrow">Личный кабинет</p>
           <h1 id="account-title">Здравствуйте, {profile.full_name}</h1>
           <p className="intro">{profile.email}</p>
@@ -555,7 +568,8 @@ export default function HomePage() {
           ) : (
             <p className="empty-state">Пока нет членства в организациях.</p>
           )}
-          <section className="knowledge-panel" aria-label="Оформление дипломной работы">
+          </div>
+          <section hidden={activeSection !== "documents"} className="knowledge-panel" aria-label="Оформление дипломной работы">
             <div className="chat-heading">
               <div>
                 <p className="eyebrow">Документы</p>
@@ -606,7 +620,7 @@ export default function HomePage() {
             {rawTextStatus && <p className="empty-state" role="status">{rawTextStatus}</p>}
           </section>
           {profile.memberships.some((membership) => membership.role === "admin") && (
-            <div className="members-section">
+            <div hidden={activeSection !== "organization"} className="members-section">
               <h2>Участники организации</h2>
               {isLoadingMembers && <p className="empty-state">Загружаем список…</p>}
               {membersError && <p className="error-message" role="alert">{membersError}</p>}
@@ -631,7 +645,7 @@ export default function HomePage() {
             </div>
           )}
           {profile.memberships.length > 0 && (
-            <section className="knowledge-panel" aria-label="Материалы базы знаний">
+            <section hidden={activeSection !== "knowledge"} className="knowledge-panel" aria-label="Материалы базы знаний">
               <div className="chat-heading">
                 <div>
                   <p className="eyebrow">База знаний</p>
@@ -684,7 +698,7 @@ export default function HomePage() {
             </section>
           )}
           {profile.memberships.length > 0 && (
-            <section className="chat-panel" aria-label="Чат с AI-помощником">
+            <section hidden={activeSection !== "chat"} className="chat-panel" aria-label="Чат с AI-помощником">
               <div className="chat-heading">
                 <div>
                   <p className="eyebrow">AI-помощник</p>
@@ -805,10 +819,11 @@ export default function HomePage() {
               </form>
             </section>
           )}
-          <button className="secondary-button" onClick={handleLogout} type="button">
-            Выйти
-          </button>
+          {!profile.memberships.length && ["chat", "knowledge"].includes(activeSection) && (
+            <p className="chat-empty">Для работы с этим разделом нужно членство в организации.</p>
+          )}
         </section>
+        </div>
       ) : (
         <section className="login-card" aria-labelledby="login-title">
           <p className="eyebrow">Вход в платформу</p>
@@ -841,7 +856,7 @@ export default function HomePage() {
         </section>
       )}
 
-      <footer className="footer">Сервисы и данные платформы доступны через backend API</footer>
+      <footer className="footer">Department AI Platform · Пространство для учёбы и исследований</footer>
     </main>
   );
 }

@@ -618,3 +618,76 @@ a {
     flex-direction: column;
   }
 }
+
+/* Workspace shell */
+[hidden] { display: none !important; }
+:root { --page: #f4f5f7; --ink: #202b40; --muted: #707b8c; --line: #e3e7ed; --blue: #315dbe; --blue-dark: #243f75; }
+body { font-family: "Segoe UI", Arial, sans-serif; }
+button, input, select, textarea { font: inherit; }
+button { cursor: pointer; }
+button:disabled { cursor: not-allowed; opacity: .55; }
+:focus-visible { outline: 3px solid #8caee9; outline-offset: 3px; }
+.workspace-shell { width: min(1480px, calc(100% - 64px)); padding-top: 22px; }
+.workspace-shell .topbar { margin-bottom: 24px; padding-bottom: 20px; border-bottom: 1px solid var(--line); }
+.workspace-shell .brand { font-size: 17px; letter-spacing: -.4px; }
+.workspace-shell .brand-mark { border-radius: 12px; width: 40px; height: 40px; }
+.workspace-layout { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 32px; align-items: start; }
+.workspace-sidebar { position: sticky; top: 24px; padding: 14px 0; }
+.sidebar-caption { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 1.2px; margin: 0 12px 20px; }
+.workspace-sidebar nav { display: grid; gap: 7px; }
+.navigation-item { display: flex; align-items: center; gap: 12px; width: 100%; padding: 13px 14px; border: 0; border-radius: 10px; color: #5b6576; background: transparent; text-align: left; font-size: 14px; font-weight: 600; }
+.navigation-item:hover { background: #e9edf4; }
+.navigation-item[aria-current="page"] { color: #274f9f; background: #e4ebf9; }
+.navigation-mark { font-size: 20px; width: 24px; text-align: center; }
+.sidebar-profile { display: flex; gap: 10px; margin-top: 42px; padding: 18px 10px 12px; border-top: 1px solid var(--line); align-items: center; min-width: 0; }
+.profile-avatar { display: grid; place-items: center; width: 36px; height: 36px; flex-shrink: 0; border-radius: 50%; background: #e0e6ef; color: #3f5275; font-weight: 700; }
+.sidebar-profile div { min-width: 0; }
+.sidebar-profile strong, .sidebar-profile small { display: block; overflow-wrap: anywhere; }
+.sidebar-profile strong { font-size: 13px; }
+.sidebar-profile small { font-size: 11px; color: var(--muted); margin-top: 4px; }
+.sidebar-logout { background: transparent; border: 0; color: var(--muted); padding: 10px; font-size: 12px; }
+.workspace-layout .account-card { width: 100%; max-width: none; margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; min-width: 0; }
+.workspace-heading { display: flex; justify-content: space-between; gap: 16px; align-items: center; padding: 9px 0 25px; }
+.workspace-heading .eyebrow { color: var(--blue); font-size: 10px; margin-bottom: 10px; }
+.workspace-layout .workspace-heading h1 { font-size: clamp(25px, 3vw, 34px); letter-spacing: -1px; margin: 0; }
+.workspace-heading p:last-child { font-size: 14px; color: var(--muted); margin: 9px 0 0; }
+.workspace-badge { border: 1px solid var(--line); background: white; padding: 8px 12px; border-radius: 20px; white-space: nowrap; font-size: 11px; color: var(--muted); }
+.workspace-layout .knowledge-panel, .workspace-layout .chat-panel, .workspace-layout .members-section { background: white; border: 1px solid var(--line); border-radius: 16px; padding: 28px; margin: 0 0 20px; box-shadow: 0 3px 10px #202b4003; }
+.workspace-layout .chat-messages { min-height: 360px; max-height: 60vh; background: #fafbfd; border: 1px solid #edf0f5; border-radius: 12px; padding: 20px; }
+.workspace-layout .chat-empty { margin: auto; padding: 36px 20px; text-align: center; color: var(--muted); line-height: 1.7; }
+.workspace-layout .chat-message { border-radius: 12px; max-width: 94%; line-height: 1.7; }
+.workspace-layout .chat-message.user { background: #edf2fc; border-color: #e3eaf7; }
+.workspace-layout .primary-button { background: #315dbe; border-radius: 9px; box-shadow: none; }
+.workspace-layout .secondary-button { border: 1px solid var(--line); border-radius: 8px; background: white; margin-right: 8px; font-size: 12px; }
+.workspace-layout .upload-form { max-width: 760px; gap: 11px; }
+.workspace-layout .upload-form input, .workspace-layout .upload-form textarea, .workspace-layout .upload-form select { border: 1px solid var(--line); border-radius: 8px; padding: 12px; background: #fcfdff; color: var(--ink); width: 100%; min-width: 0; }
+.workspace-layout .upload-form label { margin-top: 8px; font-size: 12px; color: #596579; }
+.workspace-layout .document-list li { flex-wrap: wrap; }
+.workspace-shell .footer { margin-left: 262px; text-align: left; font-size: 11px; padding-top: 24px; }
+.login-shell { min-height: 100vh; }
+.login-shell .topbar { margin-bottom: 60px; }
+.login-shell .login-card { border-radius: 18px; box-shadow: 0 16px 60px #202b4008; }
+@media (max-width: 900px) {
+ .workspace-shell { width: calc(100% - 32px); }
+ .workspace-layout { grid-template-columns: 180px minmax(0, 1fr); gap: 20px; }
+ .workspace-layout .knowledge-panel, .workspace-layout .chat-panel { padding: 20px; }
+ .workspace-badge { display: none; }
+ .workspace-shell .footer { margin-left: 200px; }
+}
+@media (max-width: 640px) {
+ .workspace-shell { width: calc(100% - 24px); padding-top: 14px; }
+ .workspace-shell .local-label { display: none; }
+ .workspace-shell .topbar { margin-bottom: 10px; }
+ .workspace-layout { display: block; }
+ .workspace-sidebar { position: static; padding: 0; margin-bottom: 18px; }
+ .sidebar-caption, .sidebar-profile { display: none; }
+ .workspace-sidebar nav { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+ .navigation-item { flex-direction: column; gap: 5px; padding: 10px 2px; font-size: 10px; text-align: center; }
+ .navigation-mark { font-size: 18px; }
+ .sidebar-logout { display: block; margin-left: auto; padding: 9px 4px; }
+ .workspace-heading { padding: 0 4px 20px; }
+ .workspace-layout .knowledge-panel, .workspace-layout .chat-panel { padding: 16px; border-radius: 12px; }
+ .workspace-layout .chat-messages { padding: 12px; min-height: 300px; }
+ .workspace-shell .footer { margin-left: 0; text-align: center; }
+ .workspace-layout .chat-message { max-width: 100%; }
+}
