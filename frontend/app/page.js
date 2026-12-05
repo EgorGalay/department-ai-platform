@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import rehypeKatex from "rehype-katex";
 import remarkMath from "remark-math";
@@ -27,6 +27,10 @@ const ROLE_LABELS = { admin: "Администратор", teacher: "Препо�
 
 export default function HomePage() {
   const [allowModelKnowledge, setAllowModelKnowledge] = useState(false);
+  const messagesElement = useRef(null);
+  const followLatest = useRef(true);
+  const [showLatestButton, setShowLatestButton] = useState(false);
+  const [copyStatus, setCopyStatus] = useState("");
   const [activeSection, setActiveSection] = useState("chat");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -141,6 +145,9 @@ export default function HomePage() {
       });
       if (!response.ok) throw new Error("Не удалось открыть диалог.");
       const history = await response.json();
+      followLatest.current = true;
+      setShowLatestButton(false);
+      setCopyStatus("");
       setMessages(history);
       setConversationId(id);
       setActiveSubject(conversations.find((item) => item.id === id)?.subject || "");
@@ -202,6 +209,48 @@ export default function HomePage() {
     }
   }
 
+  useEffect(() => {
+    const element = messagesElement.current;
+    if (element && followLatest.current) element.scrollTop = element.scrollHeight;
+  }, [messages, isSending, activeSection]);
+
+  function scrollToLatest() {
+    followLatest.current = true;
+    setShowLatestButton(false);
+    const element = messagesElement.current;
+    if (element) element.scrollTop = element.scrollHeight;
+  }
+
+  async function copyAnswer(message) {
+    const sources = (message.sources || []).map((source) =>
+      `${source.filename}, фрагмент ${source.chunk_index}`,
+    );
+    const text = message.content + (sources.length ? `\n\nИсточники:\n${sources.join("\n")}` : "");
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        // LAN HTTP does not expose Clipboard API in most browsers.
+        const field = document.createElement("textarea");
+        field.value = text;
+        field.style.position = "fixed";
+        field.style.opacity = "0";
+        const previousFocus = document.activeElement;
+        document.body.appendChild(field);
+        field.select();
+        try {
+          if (!document.execCommand("copy")) throw new Error("copy failed");
+        } finally {
+          field.remove();
+          previousFocus?.focus();
+        }
+      }
+      setCopyStatus("Ответ и список источников скопированы.");
+    } catch {
+      setCopyStatus("Не удалось скопировать. Выделите текст ответа и нажмите Ctrl+C.");
+    }
+  }
+
   async function loadProfile(token) {
     try {
       const response = await fetch(`${API_BASE_URL}/api/v1/auth/me`, {
@@ -253,6 +302,9 @@ export default function HomePage() {
   }
 
   function startNewConversation() {
+    followLatest.current = true;
+    setShowLatestButton(false);
+    setCopyStatus("");
     setConversationId(null);
     setMessages([]);
     setChatError("");
@@ -790,7 +842,13 @@ export default function HomePage() {
                   ? "Документы + Qwen: дополнения модели будут отмечены отдельно."
                   : "Только документы: найденные отрывки без генерации Qwen."}</p>
               </div>
-              <div className="chat-messages" aria-live="polite">
+              <div className="chat-messages" ref={messagesElement} aria-live="polite"
+                onScroll={(event) => {
+                  const element = event.currentTarget;
+                  const nearBottom = element.scrollHeight - element.scrollTop - element.clientHeight < 80;
+                  followLatest.current = nearBottom;
+                  setShowLatestButton(!nearBottom);
+                }}>
                 {messages.length === 0 && (
                   <p className="chat-empty">Напиши вопрос, чтобы начать разговор с помощником.</p>
                 )}
@@ -809,6 +867,10 @@ export default function HomePage() {
                         {item.content}
                       </ReactMarkdown>
                     </div>
+                    {item.role === "assistant" && item.content && !isSending && (
+                      <button className="copy-answer-button" type="button"
+                        onClick={() => copyAnswer(item)}>Копировать ответ</button>
+                    )}
                     {item.sources?.length > 0 && (
                       <ul className="message-sources">
                         {item.sources.map((source, sourceIndex) => (
@@ -826,6 +888,9 @@ export default function HomePage() {
                 ))}
                 {isSending && <p className="chat-empty">Qwen готовит ответ…</p>}
               </div>
+              {showLatestButton && <button className="secondary-button latest-message-button"
+                type="button" onClick={scrollToLatest}>К последнему сообщению ↓</button>}
+              {copyStatus && <p className="empty-state" role="status">{copyStatus}</p>}
               {chatError && <p className="error-message" role="alert">{chatError}</p>}
               <form className="chat-form" onSubmit={sendMessage}>
                 <textarea

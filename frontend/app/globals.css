@@ -702,3 +702,7 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .message-sources summary { cursor: pointer; color: var(--blue); overflow-wrap: anywhere; }
 .source-excerpt { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.65; color: var(--ink); max-height: 320px; overflow-y: auto; }
 .source-subject { color: var(--muted); }
+
+.copy-answer-button { display: block; padding: 6px 0; margin-top: 12px; border: 0; background: transparent; color: var(--blue); font-size: 12px; text-align: left; }
+.copy-answer-button:hover { text-decoration: underline; }
+.latest-message-button { display: block; margin-top: 12px; margin-left: auto; }
