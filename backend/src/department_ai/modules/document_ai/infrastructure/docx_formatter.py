@@ -23,7 +23,7 @@ class DocxFormatter:
 
     _heading_one = re.compile(
         r"^(введение|заключение|список использованных источников|"
-        r"список литературы|литература|приложения?)$",
+        r"список литературы|литература|реферат|рэферат|abstract|приложения?)$",
         re.IGNORECASE,
     )
     _chapter_heading = re.compile(
@@ -130,6 +130,10 @@ class DocxFormatter:
             processed += 1
             text = "".join(node.text or "" for node in paragraph.iter(f"{WORD}t"))
             if paragraph not in body_paragraphs:
+                continue
+            if " ".join(text.split()).casefold() == "содержание":
+                properties = cls._get_or_add(paragraph, f"{WORD}pPr")
+                cls._get_or_add(properties, f"{WORD}pageBreakBefore").set(f"{WORD}val", "1")
                 continue
             heading_style = cls._detect_heading(text)
             if heading_style:
@@ -339,6 +343,8 @@ class DocxFormatter:
         properties = cls._get_or_add(paragraph, f"{WORD}pPr")
         style = cls._get_or_add(properties, f"{WORD}pStyle")
         style.set(f"{WORD}val", style_id)
+        if style_id == "Heading1":
+            cls._get_or_add(properties, f"{WORD}pageBreakBefore").set(f"{WORD}val", "1")
         cls._set_spacing(properties, first_line="0", line="360", keep_next=True)
         cls._get_or_add(properties, f"{WORD}jc").set(
             f"{WORD}val", "center" if style_id == "Heading1" else "left"
