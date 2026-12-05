@@ -302,6 +302,7 @@ export default function HomePage() {
         if (!dataLine) return;
         const data = JSON.parse(dataLine.slice(5).trim());
         if (data.error) throw new Error(data.error);
+        if (data.warning) setChatError(data.warning);
         if (data.token) {
           answer += data.token;
           setMessages((current) => {

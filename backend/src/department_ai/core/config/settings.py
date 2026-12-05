@@ -21,7 +21,8 @@ class Settings(BaseSettings):
     ollama_timeout_seconds: int = Field(default=180, gt=0)
     ollama_keep_alive: str = "30m"
     ollama_think: bool = False
-    ollama_num_predict: int = Field(default=512, gt=0)
+    ollama_num_predict: int = Field(default=2048, gt=0)
+    ollama_num_ctx: int = Field(default=8192, gt=0)
     embedding_model: str = "bge-m3:latest"
     embedding_dimensions: int = Field(default=1024, gt=0)
     qdrant_url: str = "http://127.0.0.1:6333"

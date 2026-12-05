@@ -170,6 +170,16 @@ def chat(
             for message in reversed(stored_history)
         ]
 
+    # Bound history so retrieved lecture excerpts and the answer fit into context.
+    bounded_history: list[dict[str, str]] = []
+    remaining = 10000
+    for item in reversed(history):
+        if len(item["content"]) > remaining:
+            break
+        bounded_history.append(item)
+        remaining -= len(item["content"])
+    history = list(reversed(bounded_history))
+
     if conversation is None:
         conversation = Conversation(
             title=" ".join(payload.message.split())[:120] or "Без названия",
@@ -191,7 +201,13 @@ def chat(
     session.commit()
     service = KnowledgeService(settings)
     try:
-        matches = service.search(payload.organization_id, payload.message, payload.subject)
+        query = payload.message
+        if history and len(payload.message) < 160:
+            previous_question = next(
+                (item["content"] for item in reversed(history) if item["role"] == "user"), ""
+            )
+            query = f"{previous_question[:1000]}\n{payload.message}"
+        matches = service.search(payload.organization_id, query, payload.subject)
     except (HTTPError, URLError, TimeoutError, ValueError, RuntimeError):
         matches = []
     sources: list[dict[str, object]] = []
@@ -222,7 +238,10 @@ def chat(
             "stream": True,
             "think": settings.ollama_think,
             "keep_alive": settings.ollama_keep_alive,
-            "options": {"num_predict": settings.ollama_num_predict},
+            "options": {
+                "num_predict": settings.ollama_num_predict,
+                "num_ctx": settings.ollama_num_ctx,
+            },
         }
     ).encode("utf-8")
     request = Request(
@@ -233,7 +252,8 @@ def chat(
     )
 
     def stream_response() -> Iterator[str]:
-        if not sources:
+        yield f"data: {json.dumps({'conversation_id': str(conversation_id)})}\n\n"
+        if not sources and not history:
             answer = (
                 "В материалах выбранного предмета не найден подтверждающий ответ фрагмент. "
                 "Попробуйте переформулировать вопрос или выберите другой предмет."
@@ -253,6 +273,8 @@ def chat(
             return
 
         answer_parts: list[str] = []
+        done_reason = ""
+        completed = False
         try:
             with urlopen(request, timeout=settings.ollama_timeout_seconds) as response:
                 for line in response:
@@ -265,6 +287,8 @@ def chat(
                         answer_parts.append(token)
                         yield f"data: {json.dumps({'token': token}, ensure_ascii=False)}\n\n"
                     if result.get("done"):
+                        completed = True
+                        done_reason = result.get("done_reason", "")
                         break
         except HTTPError as error:
             yield f"data: {json.dumps({'error': f'Ollama returned HTTP {error.code}'})}\n\n"
@@ -273,6 +297,10 @@ def chat(
             yield f"data: {json.dumps({'error': 'Could not reach the Ollama server'})}\n\n"
             return
 
+        if not completed:
+            error_data = {"error": "Поток модели прерван. Ответ может быть неполным."}
+            yield f"data: {json.dumps(error_data, ensure_ascii=False)}\n\n"
+            return
         answer = "".join(answer_parts).strip()
         if not answer:
             yield f"data: {json.dumps({'error': 'Ollama returned an empty response'})}\n\n"
@@ -295,6 +323,10 @@ def chat(
         completion = {
             "conversation_id": str(conversation_id),
             "sources": citations,
+            "warning": (
+                "Достигнут лимит ответа. Напишите «продолжи», чтобы получить продолжение."
+                if done_reason == "length" else ""
+            ),
             "done": True,
         }
         yield f"data: {json.dumps(completion, ensure_ascii=False)}\n\n"
