@@ -108,7 +108,7 @@ async def format_raw_text(
         )
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
-    result = DocxFormatter().format(source_document)
+    result = DocxFormatter().format(source_document, preserve_layout=False)
     return _docx_download(result, "diploma_formatted.docx")
 
 

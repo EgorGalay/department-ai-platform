@@ -632,8 +632,9 @@ export default function HomePage() {
               </div>
             </div>
             <p className="empty-state">
-              Для .docx применяются A4, поля шаблона ФРиКТ БГУ, Times New Roman 14, полуторный интервал и
-              абзацный отступ. Текст сохраняется; отсутствующие титульный лист, оглавление и нумерация не добавляются.
+              В загруженном Word меняются шрифт и размер текста: Times New Roman 14.
+              Поля, отступы, интервалы и явные разрывы сохраняются. Изменение шрифта может
+              повлиять на автоматический перенос строк и страниц; проверьте результат в Word.
             </p>
             <form className="upload-form" onSubmit={formatDiploma}>
               <label htmlFor="diploma-file">Документ Word (.docx), до 25 МБ</label>

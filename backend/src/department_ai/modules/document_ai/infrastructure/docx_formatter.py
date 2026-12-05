@@ -34,7 +34,7 @@ class DocxFormatter:
     _heading_three = re.compile(r"^\d+\.\d+\.\d+\.?\s+\S.+$")
     _heading_two = re.compile(r"^\d+\.\d+\.?\s+\S.+$")
 
-    def format(self, content: bytes) -> FormattingResult:
+    def format(self, content: bytes, *, preserve_layout: bool = True) -> FormattingResult:
         with ZipFile(BytesIO(content)) as source:
             entries = source.infolist()
             if len(entries) > 5000 or sum(item.file_size for item in entries) > 100 * 1024 * 1024:
@@ -48,7 +48,9 @@ class DocxFormatter:
             document, document_namespaces = self._parse_xml(document_xml)
             styles, styles_namespaces = self._parse_xml(styles_xml)
 
-            paragraphs_processed, headings_detected = self._format_document(document, styles)
+            paragraphs_processed, headings_detected = self._format_document(
+                document, styles, preserve_layout=preserve_layout
+            )
             titles = {
                 " ".join("".join(n.text or "" for n in p.iter(f"{WORD}t")).split()).casefold()
                 for p in document.iter(f"{WORD}p")
@@ -107,7 +109,19 @@ class DocxFormatter:
         cls,
         document: ElementTree.Element,
         styles: ElementTree.Element,
+        *, preserve_layout: bool,
     ) -> tuple[int, int]:
+        if preserve_layout:
+            # Paragraph and section properties, including inherited styles, are untouched.
+            body = document.find(f"{WORD}body")
+            paragraphs = list(body.findall(f"{WORD}p")) if body is not None else []
+            headings = 0
+            for paragraph in paragraphs:
+                text = "".join(node.text or "" for node in paragraph.iter(f"{WORD}t"))
+                headings += bool(cls._detect_heading(text))
+                for run in paragraph.findall(f"{WORD}r"):
+                    cls._set_run_font(run, bold=False)
+            return len(paragraphs), headings
         cls._set_normal_style(styles)
         cls._set_heading_style(styles, "Heading1", "center")
         cls._set_heading_style(styles, "Heading2", "left")
