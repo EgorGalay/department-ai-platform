@@ -26,6 +26,7 @@ function structureWarnings(response) {
 const ROLE_LABELS = { admin: "Администратор", teacher: "Преподаватель", student: "Студент" };
 
 export default function HomePage() {
+  const [allowModelKnowledge, setAllowModelKnowledge] = useState(false);
   const [activeSection, setActiveSection] = useState("chat");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -283,6 +284,7 @@ export default function HomePage() {
           organization_id: activeOrganizationId,
           conversation_id: conversationId,
           subject: activeSubject || null,
+          allow_model_knowledge: allowModelKnowledge,
           message,
         }),
       });
@@ -777,6 +779,17 @@ export default function HomePage() {
                   </select>
                 </label>
               )}
+              <div className="answer-mode">
+                <label htmlFor="model-knowledge">
+                  <input id="model-knowledge" type="checkbox" checked={allowModelKnowledge}
+                    disabled={isSending || isLoadingHistory}
+                    onChange={(event) => setAllowModelKnowledge(event.target.checked)} />
+                  Дополнять ответ знаниями модели
+                </label>
+                <p>{allowModelKnowledge
+                  ? "Документы + Qwen: дополнения модели будут отмечены отдельно."
+                  : "Только документы: найденные отрывки без генерации Qwen."}</p>
+              </div>
               <div className="chat-messages" aria-live="polite">
                 {messages.length === 0 && (
                   <p className="chat-empty">Напиши вопрос, чтобы начать разговор с помощником.</p>
