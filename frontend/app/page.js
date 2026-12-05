@@ -269,7 +269,7 @@ export default function HomePage() {
     setMessages((current) => [
       ...current,
       { role: "user", content: message },
-      { role: "assistant", content: "" },
+      { role: "assistant", content: "", answer_mode: allowModelKnowledge ? "combined" : "documents" },
     ]);
     setIsSending(true);
 
@@ -321,7 +321,7 @@ export default function HomePage() {
             const next = [...current];
             const lastIndex = next.length - 1;
             if (next[lastIndex]?.role === "assistant") {
-              next[lastIndex] = { ...next[lastIndex], sources: data.sources };
+              next[lastIndex] = { ...next[lastIndex], sources: data.sources, answer_mode: data.answer_mode };
             }
             return next;
           });
@@ -796,7 +796,11 @@ export default function HomePage() {
                 )}
                 {messages.map((item, index) => (
                   <article className={`chat-message ${item.role}`} key={`${index}-${item.role}`}>
-                    <span>{item.role === "user" ? "Вы" : "Qwen"}</span>
+                    <span>{item.role === "user" ? "Вы" : "Помощник"}</span>
+                    {item.role === "assistant" && <small className="answer-mode-badge">
+                      {item.answer_mode === "documents" ? "Только документы"
+                        : item.answer_mode === "combined" ? "С дополнениями модели" : "Режим не сохранён"}
+                    </small>}
                     <div className="markdown-content">
                       <ReactMarkdown
                         remarkPlugins={[remarkMath]}
@@ -809,7 +813,11 @@ export default function HomePage() {
                       <ul className="message-sources">
                         {item.sources.map((source, sourceIndex) => (
                           <li key={`${source.filename}-${source.chunk_index}-${sourceIndex}`}>
-                            {source.filename}, фрагмент {source.chunk_index}
+                            <details>
+                              <summary>{source.filename}, фрагмент {source.chunk_index}</summary>
+                              {source.subject && <p className="source-subject">Предмет: {source.subject}</p>}
+                              <p className="source-excerpt">{source.text || "Текст фрагмента не сохранён для этого ответа."}</p>
+                            </details>
                           </li>
                         ))}
                       </ul>

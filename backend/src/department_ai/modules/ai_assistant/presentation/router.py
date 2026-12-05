@@ -32,6 +32,7 @@ class ConversationSummary(BaseModel):
 
 
 class StoredMessage(BaseModel):
+    answer_mode: str | None
     sources: list[dict[str, object]]
     role: str
     content: str
@@ -257,6 +258,8 @@ def chat(
         method="POST",
     )
 
+    answer_mode = "combined" if payload.allow_model_knowledge else "documents"
+
     def stream_response() -> Iterator[str]:
         yield f"data: {json.dumps({'conversation_id': str(conversation_id)})}\n\n"
         if not payload.allow_model_knowledge:
@@ -271,17 +274,18 @@ def chat(
             else:
                 answer = "В выбранных документах подходящие фрагменты не найдены."
             citations = [
-                {"filename": item.get("filename"), "chunk_index": item.get("chunk_index")}
+                {key: item.get(key) for key in ("filename", "chunk_index", "subject", "text")}
                 for item in sources
             ]
             session.add(ConversationMessage(
                 conversation_id=conversation_id, role="assistant", content=answer,
-                sources=citations, created_at=datetime.now(UTC),
+                sources=citations, answer_mode=answer_mode, created_at=datetime.now(UTC),
             ))
             session.commit()
             yield f"data: {json.dumps({'token': answer}, ensure_ascii=False)}\n\n"
             completion = {
-                "conversation_id": str(conversation_id), "sources": citations, "done": True
+                "conversation_id": str(conversation_id), "sources": citations,
+                "answer_mode": answer_mode, "done": True
             }
             yield f"data: {json.dumps(completion, ensure_ascii=False)}\n\n"
             return
@@ -320,7 +324,7 @@ def chat(
             return
 
         citations = [
-            {"filename": source.get("filename"), "chunk_index": source.get("chunk_index")}
+            {key: source.get(key) for key in ("filename", "chunk_index", "subject", "text")}
             for source in sources
         ]
         session.add(
@@ -329,6 +333,7 @@ def chat(
                 role="assistant",
                 content=answer,
                 sources=citations,
+                answer_mode=answer_mode,
                 created_at=datetime.now(UTC),
             )
         )
@@ -336,6 +341,7 @@ def chat(
         completion = {
             "conversation_id": str(conversation_id),
             "sources": citations,
+            "answer_mode": answer_mode,
             "warning": (
                 "Достигнут лимит ответа. Напишите «продолжи», чтобы получить продолжение."
                 if done_reason == "length" else ""
