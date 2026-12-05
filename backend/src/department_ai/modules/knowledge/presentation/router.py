@@ -63,8 +63,8 @@ async def upload_document(
     filename = (file.filename or "").replace("\\", "/").rsplit("/", 1)[-1]
     if filename.startswith("~$"):
         raise HTTPException(status_code=400, detail="Временный файл Word загружать нельзя")
-    if not filename.lower().endswith(".doc"):
-        raise HTTPException(status_code=400, detail="Поддерживаются файлы Word .doc")
+    if not filename.lower().endswith((".doc", ".docx")):
+        raise HTTPException(status_code=400, detail="Поддерживаются файлы Word .doc и .docx")
     subject = subject.strip()
     if not subject:
         raise HTTPException(status_code=422, detail="Укажите название предмета")
@@ -77,7 +77,10 @@ async def upload_document(
         raise HTTPException(status_code=404, detail="Заменяемый документ не найден")
     service = KnowledgeService(settings)
     try:
-        text = service.read_doc(content)
+        text = (
+            service.read_docx(content)
+            if filename.lower().endswith(".docx") else service.read_doc(content)
+        )
         chunks = service.split_text(text)
         if not chunks:
             raise ValueError("В документе не найден текст")

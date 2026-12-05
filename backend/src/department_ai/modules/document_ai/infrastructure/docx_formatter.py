@@ -315,8 +315,9 @@ class DocxFormatter:
         keep_next: bool = False,
     ) -> None:
         indentation = DocxFormatter._get_or_add(paragraph_properties, f"{WORD}ind")
-        indentation.attrib.pop(f"{WORD}left", None)
-        indentation.attrib.pop(f"{WORD}firstLine", None)
+        for name in ("left", "right", "start", "end", "firstLine", "hanging",
+                     "firstLineChars", "hangingChars", "leftChars", "rightChars"):
+            indentation.attrib.pop(f"{WORD}{name}", None)
         indentation.set(f"{WORD}firstLine", first_line)
 
         spacing = DocxFormatter._get_or_add(paragraph_properties, f"{WORD}spacing")
@@ -351,6 +352,9 @@ class DocxFormatter:
     @staticmethod
     def _set_font_properties(properties: ElementTree.Element, bold: bool) -> None:
         fonts = DocxFormatter._get_or_add(properties, f"{WORD}rFonts")
+        for attribute in list(fonts.attrib):
+            if attribute.endswith("Theme"):
+                del fonts.attrib[attribute]
         for script in ("ascii", "hAnsi", "eastAsia", "cs"):
             fonts.set(f"{WORD}{script}", "Times New Roman")
         size = DocxFormatter._get_or_add(properties, f"{WORD}sz")

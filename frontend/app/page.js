@@ -350,11 +350,11 @@ export default function HomePage() {
       ...Array.from(form.elements.folder.files),
     ];
     const files = selectedFiles.filter(
-      (file) => !file.name.startsWith("~$") && file.name.toLowerCase().endsWith(".doc"),
+      (file) => !file.name.startsWith("~$") && /\.docx?$/i.test(file.name),
     );
     if (!activeOrganizationId) return;
     if (!files.length) {
-      setDocumentError("В выборе нет подходящих файлов .doc.");
+      setDocumentError("Выберите файлы Word .doc или .docx.");
       return;
     }
     const replaceId = form.elements.replace_id?.value || "";
@@ -589,9 +589,9 @@ export default function HomePage() {
             </form>
             {formatError && <p className="error-message" role="alert">{formatError}</p>}
             {formatStatus && <p className="empty-state" role="status">{formatStatus}</p>}
-            <h3 className="raw-text-heading">Создать документ из сырого текста</h3>
+            <h3 className="raw-text-heading">Оформить готовый текст в Word</h3>
             <p className="empty-state">
-              Вставьте текст или загрузите .txt. Пустые строки разделяют абзацы, заголовки введения и глав
+              Вставьте уже написанный текст работы или загрузите .txt. Это оформление текста, а не генерация по заданию. Заголовки введения и глав
               будут оформлены автоматически. Оглавление и номера страниц добавляются автоматически. В Word обновите поля: Ctrl+A, F9.
             </p>
             <form className="upload-form" onSubmit={formatRawText}>
@@ -671,10 +671,10 @@ export default function HomePage() {
                       {item.subject} — {item.filename}
                     </option>)}
                   </select>
-                  <label htmlFor="lecture-files">Выберите отдельные файлы Word (.doc)</label>
-                  <input id="lecture-files" name="files" type="file" accept=".doc,application/msword" multiple />
+                  <label htmlFor="lecture-files">Выберите отдельные файлы Word (.doc или .docx)</label>
+                  <input id="lecture-files" name="files" type="file" accept=".doc,.docx,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document" multiple />
                   <label htmlFor="lecture-folder">Или выберите папку одного/нескольких предметов</label>
-                  <input id="lecture-folder" name="folder" type="file" accept=".doc,application/msword" webkitdirectory="" directory="" multiple />
+                  <input id="lecture-folder" name="folder" type="file" accept=".doc,.docx,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document" webkitdirectory="" directory="" multiple />
                   <button className="primary-button" disabled={isUploading} type="submit">
                     {isUploading ? "Индексируем материалы…" : "Загрузить в базу знаний"}
                   </button>

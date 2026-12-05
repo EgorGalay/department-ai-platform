@@ -3,6 +3,7 @@ from __future__ import annotations
 import re
 from datetime import datetime
 from io import BytesIO
+from pathlib import Path
 from xml.etree import ElementTree
 from zipfile import ZIP_DEFLATED, ZipFile
 
@@ -35,30 +36,28 @@ class RawTextDocxBuilder:
         document = ElementTree.Element(f"{WORD}document")
         body = ElementTree.SubElement(document, f"{WORD}body")
 
-        for line in (
-            "Министерство образования Республики Беларусь",
-            "Белорусский государственный университет",
-            "Факультет радиофизики и компьютерных технологий",
-            "Кафедра интеллектуальных систем",
-            "",
-        ):
-            self._add_paragraph(body, line, alignment="center")
-        self._add_paragraph(
-            body, title.strip(), alignment="center", bold=True, space_before=1200
-        )
-        self._add_paragraph(body, "Дипломная работа", alignment="center", bold=True)
-
-        student_details = [value.strip() for value in (student_name, group_name) if value.strip()]
-        if student_details:
-            self._add_paragraph(body, "Выполнил: " + ", ".join(student_details), alignment="right")
-        if supervisor_name.strip():
-            self._add_paragraph(
-                body,
-                f"Руководитель: {supervisor_name.strip()}",
-                alignment="right",
-            )
-        self._add_paragraph(body, f"Минск, {datetime.now().year}", alignment="center")
-
+        cover = ElementTree.parse(Path(__file__).with_name("thesis_cover.xml")).getroot()
+        replacements = {
+            "[ФАМИЛИЯ Имя Отчество студента]": (
+                (student_name.strip() or "[ФИО студента]")
+                + (f", группа {group_name.strip()}" if group_name.strip() else "")
+            ),
+            "[НАЗВАНИЕ ДИПЛОМНОЙ РАБОТЫ]": title.strip(),
+            "[Научный руководитель: должность, учёная степень]": "Научный руководитель:",
+            "[Ф. И. О. научного руководителя]": supervisor_name.strip() or "[ФИО руководителя]",
+            "[Минск, 20__]": f"Минск, {datetime.now().year}",
+        }
+        for paragraph in cover:
+            for run in list(paragraph.findall(f"{WORD}r")):
+                if run.find(f"{WORD}br") is not None:
+                    paragraph.remove(run)
+            nodes = list(paragraph.iter(f"{WORD}t"))
+            original = "".join(node.text or "" for node in nodes)
+            if original in replacements and nodes:
+                nodes[0].text = replacements[original]
+                for node in nodes[1:]:
+                    node.text = ""
+            body.append(paragraph)
         self._add_page_break(body)
         self._add_paragraph(body, "Содержание", alignment="center", bold=True)
         contents = ElementTree.SubElement(body, f"{WORD}p")

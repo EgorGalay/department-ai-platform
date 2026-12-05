@@ -6,10 +6,13 @@ import sys
 import tempfile
 import uuid
 from collections.abc import Sequence
+from io import BytesIO
 from pathlib import Path
 from typing import Any
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
+from xml.etree import ElementTree
+from zipfile import BadZipFile, ZipFile
 
 from department_ai.core.config.settings import Settings
 
@@ -22,6 +25,21 @@ class KnowledgeService:
     def __init__(self, settings: Settings) -> None:
         self.settings = settings
         self.qdrant_url = settings.qdrant_url.rstrip("/")
+
+    @staticmethod
+    def read_docx(content: bytes) -> str:
+        try:
+            with ZipFile(BytesIO(content)) as archive:
+                if sum(item.file_size for item in archive.infolist()) > 100 * 1024 * 1024:
+                    raise ValueError("Распакованный документ превышает 100 МБ")
+                root = ElementTree.fromstring(archive.read("word/document.xml"))
+                ns = {"w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main"}
+                return "\n".join(
+                    "".join(node.text or "" for node in paragraph.findall(".//w:t", ns))
+                    for paragraph in root.findall(".//w:p", ns)
+                ).strip()
+        except (BadZipFile, KeyError, ElementTree.ParseError) as error:
+            raise ValueError("Не удалось прочитать .docx. Проверьте файл Word") from error
 
     def read_doc(self, content: bytes) -> str:
         executable = shutil.which("antiword")
