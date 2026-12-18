@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import rehypeKatex from "rehype-katex";
 import remarkMath from "remark-math";
+import Members from "./components/Members";
 import Diagnostics from "./components/Diagnostics";
 import { isLecture, lectureSubject, uploadWithRetry } from "./lectureUpload.mjs";
 import Workshop from "./components/Workshop";
@@ -26,8 +27,6 @@ function structureWarnings(response) {
     : " Найдены введение, заключение и список источников. Проверьте содержание разделов.";
 }
 
-const ROLE_LABELS = { admin: "Администратор", teacher: "Преподаватель", student: "Студент" };
-
 export default function HomePage() {
   const [allowModelKnowledge, setAllowModelKnowledge] = useState(false);
   const messagesElement = useRef(null);
@@ -38,9 +37,7 @@ export default function HomePage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [profile, setProfile] = useState(null);
-  const [membersByOrganization, setMembersByOrganization] = useState({});
-  const [membersError, setMembersError] = useState("");
-  const [isLoadingMembers, setIsLoadingMembers] = useState(false);
+  const [joining, setJoining] = useState(false);
   const [activeOrganizationId, setActiveOrganizationId] = useState("");
   const [conversationId, setConversationId] = useState(null);
   const [conversations, setConversations] = useState([]);
@@ -68,44 +65,6 @@ export default function HomePage() {
     const token = sessionStorage.getItem(TOKEN_KEY);
     if (token) loadProfile(token);
   }, []);
-
-  useEffect(() => {
-    const adminMemberships = profile?.memberships.filter((membership) => membership.role === "admin") ?? [];
-    if (!adminMemberships.length) {
-      setMembersByOrganization({});
-      setMembersError("");
-      return;
-    }
-
-    let isCurrent = true;
-    const token = sessionStorage.getItem(TOKEN_KEY);
-    setIsLoadingMembers(true);
-    setMembersError("");
-
-    Promise.all(
-      adminMemberships.map(async (membership) => {
-        const response = await fetch(
-          `${API_BASE_URL}/api/v1/organizations/${membership.organization_id}/members`,
-          { headers: { Authorization: `Bearer ${token}` } },
-        );
-        if (!response.ok) throw new Error("Не удалось загрузить участников организации.");
-        return [membership.organization_id, await response.json()];
-      }),
-    )
-      .then((entries) => {
-        if (isCurrent) setMembersByOrganization(Object.fromEntries(entries));
-      })
-      .catch((requestError) => {
-        if (isCurrent) setMembersError(requestError.message);
-      })
-      .finally(() => {
-        if (isCurrent) setIsLoadingMembers(false);
-      });
-
-    return () => {
-      isCurrent = false;
-    };
-  }, [profile]);
 
   useEffect(() => {
     setDocuments([]);
@@ -283,14 +242,19 @@ export default function HomePage() {
     setIsLoading(true);
 
     try {
-      const body = new URLSearchParams({ username: email, password });
-      const response = await fetch(`${API_BASE_URL}/api/v1/auth/token`, {
+      const form = event.currentTarget.elements;
+      const endpoint = joining ? "accept-invitation" : "token";
+      const response = await fetch(`${API_BASE_URL}/api/v1/auth/${endpoint}`, {
         method: "POST",
-        headers: { "Content-Type": "application/x-www-form-urlencoded" },
-        body,
+        headers: { "Content-Type": joining ? "application/json" : "application/x-www-form-urlencoded" },
+        body: joining
+          ? JSON.stringify({ email, password, code: form.code.value.trim(), full_name: form.full_name.value })
+          : new URLSearchParams({ username: email, password }),
       });
       if (!response.ok) {
-        throw new Error(response.status === 401 ? "Проверьте email и пароль." : "Backend не смог выполнить вход.");
+        if (!joining) throw new Error("Проверьте email и пароль.");
+        const result = await response.json();
+        throw new Error(typeof result.detail === "string" ? result.detail : "Проверьте поля приглашения.");
       }
 
       const { access_token: token } = await response.json();
@@ -690,31 +654,12 @@ export default function HomePage() {
             {rawTextError && <p className="error-message" role="alert">{rawTextError}</p>}
             {rawTextStatus && <p className="empty-state" role="status">{rawTextStatus}</p>}
           </section>
-          {profile.memberships.some((membership) => membership.role === "admin") && (
-            <div hidden={activeSection !== "organization"} className="members-section">
-              <h2>Участники организации</h2>
-              {isLoadingMembers && <p className="empty-state">Загружаем список…</p>}
-              {membersError && <p className="error-message" role="alert">{membersError}</p>}
-              {!isLoadingMembers && !membersError && profile.memberships
-                .filter((membership) => membership.role === "admin")
-                .map((membership) => (
-                  <section className="organization-members" key={membership.organization_id}>
-                    <h3>{membership.organization_name}</h3>
-                    <ul className="member-list">
-                      {(membersByOrganization[membership.organization_id] || []).map((member) => (
-                        <li key={member.user_id}>
-                          <div>
-                            <strong>{member.full_name}</strong>
-                            <span>{member.email}</span>
-                          </div>
-                          <span className="role-label">{ROLE_LABELS[member.role] || member.role}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </section>
-                ))}
-            </div>
-          )}
+          {activeSection === "organization" && profile.memberships
+            .filter((item) => item.role === "admin")
+            .map((membership) => (
+              <Members key={membership.organization_id} membership={membership}
+                api={API_BASE_URL} tokenKey={TOKEN_KEY} />
+            ))}
           {profile.memberships.length > 0 && (
             <section hidden={activeSection !== "knowledge"} className="knowledge-panel" aria-label="Материалы базы знаний">
               <div className="chat-heading">
@@ -930,8 +875,8 @@ export default function HomePage() {
       ) : (
         <section className="login-card" aria-labelledby="login-title">
           <p className="eyebrow">Вход в платформу</p>
-          <h1 id="login-title">Войдите в аккаунт кафедры</h1>
-          <p className="login-description">Используйте email и пароль, выданные администратором.</p>
+          <h1 id="login-title">{joining ? "Принять приглашение" : "Войдите в аккаунт кафедры"}</h1>
+          <p className="login-description">{joining ? "Для нового аккаунта укажите имя и придумайте пароль от 12 символов. Если аккаунт уже есть, используйте свой пароль." : "Введите email и пароль своего аккаунта."}</p>
           <form className="login-form" onSubmit={handleSubmit}>
             <label htmlFor="email">Email</label>
             <input
@@ -942,9 +887,15 @@ export default function HomePage() {
               type="email"
               value={email}
             />
+            {joining && <>
+              <label htmlFor="invite-code">Код от администратора</label>
+              <input id="invite-code" name="code" autoComplete="off" required maxLength={128} />
+              <label htmlFor="full-name">Имя и фамилия для нового аккаунта</label>
+              <input id="full-name" name="full_name" autoComplete="name" maxLength={200} />
+            </>}
             <label htmlFor="password">Пароль</label>
             <input
-              autoComplete="current-password"
+              autoComplete={joining ? "off" : "current-password"}
               id="password"
               onChange={(event) => setPassword(event.target.value)}
               required
@@ -953,7 +904,11 @@ export default function HomePage() {
             />
             {error && <p className="error-message" role="alert">{error}</p>}
             <button className="primary-button" disabled={isLoading} type="submit">
-              {isLoading ? "Входим…" : "Войти"}
+              {isLoading ? "Входим…" : joining ? "Присоединиться" : "Войти"}
+            </button>
+            <button className="secondary-button" type="button" disabled={isLoading}
+              onClick={() => { setJoining(!joining); setPassword(""); setError(""); }}>
+              {joining ? "Вернуться ко входу" : "У меня есть приглашение"}
             </button>
           </form>
         </section>

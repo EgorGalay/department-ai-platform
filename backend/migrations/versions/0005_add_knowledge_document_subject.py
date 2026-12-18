@@ -14,7 +14,8 @@ def upgrade() -> None:
         "knowledge_documents",
         sa.Column("subject", sa.String(length=120), server_default="Без предмета", nullable=False),
     )
-    op.alter_column("knowledge_documents", "subject", server_default=None)
+    with op.batch_alter_table("knowledge_documents") as batch:
+        batch.alter_column("subject", server_default=None)
 
 
 def downgrade() -> None:

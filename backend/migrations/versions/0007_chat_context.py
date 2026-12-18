@@ -13,7 +13,8 @@ def upgrade() -> None:
     op.add_column("ai_conversation_messages", sa.Column(
         "sources", sa.JSON(), server_default="[]", nullable=False,
     ))
-    op.alter_column("ai_conversation_messages", "sources", server_default=None)
+    with op.batch_alter_table("ai_conversation_messages") as batch:
+        batch.alter_column("sources", server_default=None)
 
 
 def downgrade() -> None:

@@ -722,3 +722,11 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .service-check [data-status="warning"] { color: #845005; }
 .service-check [data-status="error"] { color: #a32832; }
 .service-check div { margin-top: 6px; color: #52617a; }
+.invite-form, .member-list li .member-actions { display: flex; align-items: end; flex-wrap: wrap; gap: 10px; }
+.invite-form label { display: grid; gap: 6px; font-size: 14px; flex: 1 1 160px; min-width: 0; }
+.organization-members :is(input, select) { padding: 11px; color: inherit; background: white; border: 1px solid var(--line); border-radius: 9px; font: inherit; min-width: 0; max-width: 100%; }
+.organization-members h3 { margin-top: 24px; }
+.organization-members .member-list li { flex-wrap: wrap; overflow-wrap: anywhere; }
+.invite-code { padding: 14px; margin-top: 16px; background: #eef4ff; border-radius: 12px; overflow-wrap: anywhere; }
+.invite-code input { width: min(100%, 380px); margin: 0 8px 6px 0; font-family: monospace; }
+.refresh-members { margin-top: 14px; }
