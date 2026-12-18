@@ -19,7 +19,7 @@ from department_ai.modules.ai_assistant.infrastructure.models import (
 from department_ai.modules.ai_assistant.presentation.schemas import ChatRequest
 from department_ai.modules.identity.infrastructure.models import OrganizationMembership
 from department_ai.modules.identity.presentation.dependencies import CurrentUser, DatabaseSession
-from department_ai.modules.knowledge.infrastructure.service import KnowledgeService
+from department_ai.modules.knowledge.infrastructure.local import knowledge_service
 
 router = APIRouter(prefix="/ai", tags=["AI Assistant"])
 
@@ -181,11 +181,13 @@ def chat(
         remaining -= len(item["content"])
     history = list(reversed(bounded_history))
 
-    service = KnowledgeService(settings)
+    if settings.offline_mode and payload.allow_model_knowledge:
+        raise HTTPException(409, "В автономном режиме доступны только цитаты из документов")
+    service = knowledge_service(settings, session)
     search_warning = ""
     try:
         query = payload.message
-        if history and len(payload.message) < 160:
+        if not settings.offline_mode and history and len(payload.message) < 160:
             previous_question = next(
                 (item["content"] for item in reversed(history) if item["role"] == "user"), ""
             )

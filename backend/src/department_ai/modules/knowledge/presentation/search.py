@@ -9,7 +9,7 @@ from department_ai.core.config.settings import Settings, get_settings
 from department_ai.modules.identity.infrastructure.models import OrganizationMembership
 from department_ai.modules.identity.presentation.dependencies import CurrentUser, DatabaseSession
 from department_ai.modules.knowledge.infrastructure.models import KnowledgeDocument
-from department_ai.modules.knowledge.infrastructure.service import KnowledgeService
+from department_ai.modules.knowledge.infrastructure.local import knowledge_service
 
 
 class TopicRequest(BaseModel):
@@ -41,12 +41,11 @@ def document_search(
             document = session.get(KnowledgeDocument, document_id)
             if document is None or document.organization_id != organization_id:
                 raise HTTPException(404, "Документ не найден")
-        service = KnowledgeService(settings)
+        service = knowledge_service(settings, session)
         try:
-            vector = service.embed([topic])[0]
+            groups = service.search_documents(organization_id, topic, document_ids)
             results = []
-            for document_id in document_ids:
-                points = service.search_vector(organization_id, vector, document_id=document_id)
+            for document_id, points in zip(document_ids, groups, strict=True):
                 excerpts = []
                 for point in points:
                     data = point.get("payload")

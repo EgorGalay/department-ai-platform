@@ -1,18 +1,53 @@
 # Department AI Platform
 
-Локальная AI-платформа кафедры. На первом этапе подготовлен каркас backend и стартовая web-страница; база данных, авторизация и AI-функции будут добавляться отдельными этапами.
+Платформа кафедры для работы с лекциями и учебными документами. Поддерживает поиск
+цитат по предметам, чат с Qwen, самопроверку по определениям, сравнение двух источников
+и оформление работ в DOCX.
+
+## Автономный запуск без сервера кафедры
+
+Из корня репозитория в PowerShell откройте два терминала. В первом запустите backend:
+
+```powershell
+Set-Location backend
+uv run --frozen python ../scripts/offline.py
+```
+
+При первом запуске укажите email, имя администратора, название организации, её короткое
+имя латиницей и пароль от 12 символов. База создаётся в `data/offline.sqlite3` отдельно
+от серверных данных. При перезапуске потребуется войти заново, учётные записи сохраняются.
+
+Во втором терминале запустите frontend:
+
+```powershell
+Set-Location frontend
+npm.cmd ci
+$env:NEXT_PUBLIC_API_BASE_URL = "http://127.0.0.1:8000"
+npm.cmd run dev -- --webpack --hostname 127.0.0.1
+```
+
+Откройте [локальную платформу](http://127.0.0.1:3000). Установка зависимостей
+может потребовать интернет. Если они уже установлены, пропустите `npm.cmd ci`.
+
+В автономном режиме доступны приглашения, Word, загрузка лекций, поиск по словам,
+история чата и практикум. Начните с небольшого DOCX или текстового PDF. Для старых
+DOC нужен antiword или Word на Windows. Поиск учитывает начала слов и выбранный предмет.
+Например, для «векторный» и «вектора» введите «вектор». Qwen, семантический поиск и
+синхронизация с сервером отключены. SQLite должна поддерживать FTS5.
+
+Подробности о [проверках и приглашениях](docs/development/local-verification.md).
 
 ## Требования для локального запуска
 
 - Python 3.12 и [uv](https://docs.astral.sh/uv/).
 - Node.js 20.9 или новее и npm для frontend.
 
-## Backend
+## Backend с PostgreSQL
 
 В PowerShell из корня репозитория подготовь конфигурацию и запусти PostgreSQL:
 
 ```powershell
-Copy-Item backend/.env.example backend/.env
+if (-not (Test-Path backend/.env)) { Copy-Item backend/.env.example backend/.env }
 docker compose up -d database
 Set-Location backend
 uv sync --dev
@@ -33,11 +68,11 @@ API: `http://localhost:8000/api/v1/health`. Проверка готовност�
 
 ```powershell
 Set-Location frontend
-npm install
-npm run dev
+npm.cmd ci
+npm.cmd run dev
 ```
 
-Frontend: `http://localhost:3000`. Кнопка на стартовой странице открывает health endpoint backend.
+Frontend: `http://localhost:3000`. После входа администратору доступна диагностика в разделе «Организация».
 
 ## Структура
 

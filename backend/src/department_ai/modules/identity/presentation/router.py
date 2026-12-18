@@ -56,6 +56,7 @@ def login(
 def get_profile(
     current_user: CurrentUser,
     session: DatabaseSession,
+    settings: Annotated[Settings, Depends(get_settings)],
 ) -> UserProfileResponse:
     memberships = session.execute(
         select(OrganizationMembership, Organization)
@@ -66,6 +67,7 @@ def get_profile(
 
     return UserProfileResponse(
         id=current_user.id,
+        offline_mode=settings.offline_mode,
         email=current_user.email,
         full_name=current_user.full_name,
         memberships=[

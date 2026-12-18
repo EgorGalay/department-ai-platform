@@ -576,7 +576,7 @@ export default function HomePage() {
               <h1 id="workspace-title">{SECTIONS.find((item) => item.id === activeSection)?.label}</h1>
               <p>{SECTIONS.find((item) => item.id === activeSection)?.description}</p>
             </div>
-            <span className="workspace-badge">Ваше пространство</span>
+            <span className="workspace-badge">{profile.offline_mode ? "Автономный режим" : "Ваше пространство"}</span>
           </header>
           <div hidden={activeSection !== "organization"}>
           <p className="eyebrow">Личный кабинет</p>
@@ -596,7 +596,7 @@ export default function HomePage() {
             <p className="empty-state">Пока нет членства в организациях.</p>
           )}
           </div>
-          {activeSection === "organization" && adminMembership && (
+          {activeSection === "organization" && !profile.offline_mode && adminMembership && (
             <Diagnostics membership={adminMembership} api={API_BASE_URL} tokenKey={TOKEN_KEY} />
           )}
           {activeSection === "workshop" && activeOrganizationId && (
@@ -792,7 +792,9 @@ export default function HomePage() {
                   </select>
                 </label>
               )}
-              <div className="answer-mode">
+              {profile.offline_mode ? (
+                <p className="answer-mode">Поиск по словам в локальных документах. Введите ключевые слова. Ответ содержит только цитаты, без Qwen.</p>
+              ) : <div className="answer-mode">
                 <label htmlFor="model-knowledge">
                   <input id="model-knowledge" type="checkbox" checked={allowModelKnowledge}
                     disabled={isSending || isLoadingHistory}
@@ -802,7 +804,7 @@ export default function HomePage() {
                 <p>{allowModelKnowledge
                   ? "Документы + Qwen: дополнения модели будут отмечены отдельно."
                   : "Только документы: найденные отрывки без генерации Qwen."}</p>
-              </div>
+              </div>}
               <div className="chat-messages" ref={messagesElement} aria-live="polite"
                 onScroll={(event) => {
                   const element = event.currentTarget;
@@ -847,7 +849,7 @@ export default function HomePage() {
                     )}
                   </article>
                 ))}
-                {isSending && <p className="chat-empty">Qwen готовит ответ…</p>}
+                {isSending && <p className="chat-empty">{allowModelKnowledge ? "Qwen готовит ответ…" : "Ищем цитаты…"}</p>}
               </div>
               {showLatestButton && <button className="secondary-button latest-message-button"
                 type="button" onClick={scrollToLatest}>К последнему сообщению ↓</button>}

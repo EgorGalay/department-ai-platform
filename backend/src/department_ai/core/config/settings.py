@@ -9,6 +9,7 @@ class Settings(BaseSettings):
     app_name: str = "Department AI Platform"
     app_version: str = "0.1.0"
     environment: str = "development"
+    offline_mode: bool = False
     api_v1_prefix: str = "/api/v1"
     cors_origins: list[str] = ["http://localhost:3000"]
     database_url: str = (
@@ -31,6 +32,10 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def validate_production_secret(self) -> Self:
         secret = self.jwt_secret_key.get_secret_value()
+        if self.offline_mode and (
+            self.environment.lower() != "development" or not self.database_url.startswith("sqlite:///")
+        ):
+            raise ValueError("Offline mode requires a local development SQLite database")
         if self.environment.lower() == "production" and (
             len(secret) < 32 or secret.startswith(("replace-", "development-only"))
         ):

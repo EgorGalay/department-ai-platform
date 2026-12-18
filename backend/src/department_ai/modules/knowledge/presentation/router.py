@@ -15,7 +15,7 @@ from department_ai.modules.identity.presentation.dependencies import (
     DatabaseSession,
 )
 from department_ai.modules.knowledge.infrastructure.models import KnowledgeDocument
-from department_ai.modules.knowledge.infrastructure.service import KnowledgeService
+from department_ai.modules.knowledge.infrastructure.local import knowledge_service
 
 router = APIRouter(prefix="/knowledge", tags=["Knowledge Base"])
 
@@ -81,7 +81,7 @@ def upload_document(
     )
     if replace_id and (previous is None or previous.organization_id != organization_id):
         raise HTTPException(status_code=404, detail="Заменяемый документ не найден")
-    service = KnowledgeService(settings)
+    service = knowledge_service(settings, session)
     try:
         text = service.read_lecture(filename, content)
         chunks = service.split_text(text)
@@ -126,7 +126,7 @@ def delete_document(
     if document is None or document.organization_id != organization_id:
         raise HTTPException(status_code=404, detail="Документ не найден")
     try:
-        KnowledgeService(settings).delete_document(organization_id, document_id)
+        knowledge_service(settings, session).delete_document(organization_id, document_id)
     except Exception as error:
         raise HTTPException(
             status_code=503, detail="Не удалось удалить фрагменты из поиска"

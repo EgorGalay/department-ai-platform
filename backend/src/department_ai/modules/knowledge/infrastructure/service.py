@@ -208,6 +208,15 @@ class KnowledgeService:
     ) -> list[dict[str, object]]:
         return self.search_vector(organization_id, self.embed([query])[0], subject)
 
+    def search_documents(
+        self, organization_id: uuid.UUID, topic: str, document_ids: list[uuid.UUID]
+    ) -> list[list[dict[str, object]]]:
+        vector = self.embed([topic])[0]
+        return [
+            self.search_vector(organization_id, vector, document_id=doc)
+            for doc in document_ids
+        ]
+
     def search_vector(
         self, organization_id: uuid.UUID, vector: list[float],
         subject: str | None = None, *, document_id: uuid.UUID | None = None,

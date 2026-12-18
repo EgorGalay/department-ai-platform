@@ -36,6 +36,8 @@ def collect(organization: UUID) -> list[Case]:
     from department_ai.modules.knowledge.infrastructure.service import KnowledgeService
 
     settings = get_settings().model_copy(update={"rag_min_score": 0.0})
+    if settings.offline_mode:
+        raise ValueError("Сбор векторных результатов недоступен в автономном режиме")
     service = KnowledgeService(settings)
     cases = []
     for row in csv.DictReader(sys.stdin):

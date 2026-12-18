@@ -77,4 +77,6 @@ def _collection(settings: Settings) -> Check:
 
 
 def diagnostics(settings: Settings) -> list[Check]:
+    if settings.offline_mode:
+        return [Check("SQLite", "ok", "Автономный режим. Внешние сервисы отключены.")]
     return [*_models(settings), _collection(settings)]

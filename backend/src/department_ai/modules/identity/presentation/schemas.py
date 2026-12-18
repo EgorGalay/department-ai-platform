@@ -21,6 +21,7 @@ class UserProfileResponse(BaseModel):
     id: UUID
     email: str
     full_name: str
+    offline_mode: bool = False
     memberships: list[MembershipResponse]
 
 
