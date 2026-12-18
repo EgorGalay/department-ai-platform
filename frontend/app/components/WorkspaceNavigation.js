@@ -1,6 +1,7 @@
 const SECTIONS = [
   { id: "chat", label: "AI-помощник", mark: "✦", description: "Вопросы и работа с лекциями" },
   { id: "knowledge", label: "База знаний", mark: "▤", description: "Материалы ваших предметов" },
+  { id: "workshop", label: "Практикум", mark: "◇", description: "Самопроверка и сравнение цитат из лекций" },
   { id: "documents", label: "Документы", mark: "▧", description: "Оформление учебных работ" },
   { id: "organization", label: "Организация", mark: "◎", description: "Профиль и участники" },
 ];

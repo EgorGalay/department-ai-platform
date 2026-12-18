@@ -188,9 +188,17 @@ class KnowledgeService:
     def search(
         self, organization_id: uuid.UUID, query: str, subject: str | None = None
     ) -> list[dict[str, object]]:
+        return self.search_vector(organization_id, self.embed([query])[0], subject)
+
+    def search_vector(
+        self, organization_id: uuid.UUID, vector: list[float],
+        subject: str | None = None, *, document_id: uuid.UUID | None = None,
+    ) -> list[dict[str, object]]:
         self.ensure_collection()
-        vector = self.embed([query])[0]
+
         conditions = [{"key": "organization_id", "match": {"value": str(organization_id)}}]
+        if document_id:
+            conditions.append({"key": "document_id", "match": {"value": str(document_id)}})
         if subject:
             conditions.append({"key": "subject", "match": {"value": subject}})
         payload = json.dumps(

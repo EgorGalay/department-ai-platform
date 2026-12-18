@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import rehypeKatex from "rehype-katex";
 import remarkMath from "remark-math";
+import Workshop from "./components/Workshop";
 import WorkspaceNavigation, { SECTIONS } from "./components/WorkspaceNavigation";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000";
@@ -105,9 +106,12 @@ export default function HomePage() {
   }, [profile]);
 
   useEffect(() => {
+    setDocuments([]);
     if (!activeOrganizationId || !profile) return;
+    const controller = new AbortController();
     const token = sessionStorage.getItem(TOKEN_KEY);
     fetch(`${API_BASE_URL}/api/v1/knowledge/${activeOrganizationId}/documents`, {
+      signal: controller.signal,
       headers: { Authorization: `Bearer ${token}` },
     })
       .then(async (response) => {
@@ -119,7 +123,10 @@ export default function HomePage() {
           nextSubjects.includes(current) ? current : nextSubjects[0] || "",
         );
       })
-      .catch((requestError) => setDocumentError(requestError.message));
+      .catch((requestError) => {
+        if (!controller.signal.aborted) setDocumentError(requestError.message);
+      });
+    return () => controller.abort();
   }, [activeOrganizationId, profile]);
 
   useEffect(() => {
@@ -624,6 +631,10 @@ export default function HomePage() {
             <p className="empty-state">Пока нет членства в организациях.</p>
           )}
           </div>
+          {activeSection === "workshop" && activeOrganizationId && (
+            <Workshop key={[activeOrganizationId, ...documents.map((doc) => doc.id)].join(":")}
+              api={API_BASE_URL} tokenKey={TOKEN_KEY} documents={documents} organizationId={activeOrganizationId} />
+          )}
           <section hidden={activeSection !== "documents"} className="knowledge-panel" aria-label="Оформление дипломной работы">
             <div className="chat-heading">
               <div>
@@ -907,7 +918,7 @@ export default function HomePage() {
               </form>
             </section>
           )}
-          {!profile.memberships.length && ["chat", "knowledge"].includes(activeSection) && (
+          {!profile.memberships.length && ["chat", "knowledge", "workshop"].includes(activeSection) && (
             <p className="chat-empty">Для работы с этим разделом нужно членство в организации.</p>
           )}
         </section>
