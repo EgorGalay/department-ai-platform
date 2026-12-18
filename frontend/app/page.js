@@ -5,6 +5,7 @@ import ReactMarkdown from "react-markdown";
 import rehypeKatex from "rehype-katex";
 import remarkMath from "remark-math";
 import Diagnostics from "./components/Diagnostics";
+import { lectureSubject, uploadWithRetry } from "./lectureUpload.mjs";
 import Workshop from "./components/Workshop";
 import WorkspaceNavigation, { SECTIONS } from "./components/WorkspaceNavigation";
 
@@ -305,8 +306,7 @@ export default function HomePage() {
 
   function handleLogout() {
     sessionStorage.removeItem(TOKEN_KEY);
-    setProfile(null);
-    setError("");
+    window.location.reload();
   }
 
   function startNewConversation() {
@@ -437,8 +437,7 @@ export default function HomePage() {
     try {
       for (const [index, file] of files.entries()) {
         setUploadStatus(`Загружаем ${index + 1} из ${files.length}: ${file.name}`);
-        const folderSubject = file.webkitRelativePath?.split("/")[0];
-        const subject = folderSubject || uploadSubject.trim();
+        const subject = lectureSubject(file, uploadSubject);
         if (!subject) {
           failures.push(`${file.name}: укажите предмет перед загрузкой`);
           continue;
@@ -448,13 +447,13 @@ export default function HomePage() {
         formData.append("subject", subject);
         if (replaceId) formData.append("replace_id", replaceId);
         try {
-          const response = await fetch(
-            `${API_BASE_URL}/api/v1/knowledge/${activeOrganizationId}/documents`,
-            {
+          const response = await uploadWithRetry(
+            () => fetch(`${API_BASE_URL}/api/v1/knowledge/${activeOrganizationId}/documents`, {
               method: "POST",
               headers: { Authorization: `Bearer ${sessionStorage.getItem(TOKEN_KEY)}` },
               body: formData,
-            },
+            }),
+            (seconds) => setUploadStatus(`${file.name} · обработка занята, повтор через ${seconds} с.`),
           );
           if (response.ok) {
             uploaded += 1;
@@ -471,10 +470,8 @@ export default function HomePage() {
         `${API_BASE_URL}/api/v1/knowledge/${activeOrganizationId}/documents`,
         { headers: { Authorization: `Bearer ${sessionStorage.getItem(TOKEN_KEY)}` } },
       );
-      const nextDocuments = await response.json();
-      setDocuments(nextDocuments);
-      const firstSubject = files[0].webkitRelativePath?.split("/")[0] || uploadSubject.trim();
-      if (firstSubject) setActiveSubject(firstSubject);
+      if (!response.ok) throw new Error("Не удалось обновить список материалов.");
+      setDocuments(await response.json());
       setUploadStatus(`Загружено ${uploaded} из ${files.length} документов.`);
       if (failures.length) setDocumentError(failures.join("\n"));
     } catch (requestError) {
@@ -749,7 +746,7 @@ export default function HomePage() {
                   </select>
                   <label htmlFor="lecture-files">Выберите отдельные файлы Word (.doc или .docx)</label>
                   <input id="lecture-files" name="files" type="file" accept=".doc,.docx,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document" multiple />
-                  <label htmlFor="lecture-folder">Или выберите папку одного/нескольких предметов</label>
+                  <label htmlFor="lecture-folder">Папка предмета или общая папка с подпапками по предметам</label>
                   <input id="lecture-folder" name="folder" type="file" accept=".doc,.docx,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document" webkitdirectory="" directory="" multiple />
                   <button className="primary-button" disabled={isUploading} type="submit">
                     {isUploading ? "Индексируем материалы…" : "Загрузить в базу знаний"}
@@ -789,7 +786,7 @@ export default function HomePage() {
                   Организация
                   <select
                     id="chat-organization"
-                    disabled={isSending || isLoadingHistory}
+                    disabled={isSending || isLoadingHistory || isUploading}
                     onChange={(event) => {
                       setActiveOrganizationId(event.target.value);
                       startNewConversation();
