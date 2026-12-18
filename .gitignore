@@ -29,3 +29,6 @@ coverage/
 
 # Local backups
 backups/
+
+# Local copies used for Word layout checks
+word-review/

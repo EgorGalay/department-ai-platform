@@ -6,6 +6,12 @@ from io import BytesIO
 from xml.etree import ElementTree
 from zipfile import ZIP_DEFLATED, ZipFile
 
+from department_ai.modules.document_ai.infrastructure.layout import (
+    LayoutReport,
+    inspect_layout,
+    text_runs,
+)
+
 WORD_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 WORD = f"{{{WORD_NS}}}"
 
@@ -16,6 +22,7 @@ class FormattingResult:
     paragraphs_processed: int
     headings_detected: int
     missing_sections: tuple[str, ...] = ()
+    layout: LayoutReport | None = None
 
 
 class DocxFormatter:
@@ -23,7 +30,8 @@ class DocxFormatter:
 
     _heading_one = re.compile(
         r"^(введение|заключение|список использованных источников|"
-        r"список литературы|литература|реферат|рэферат|abstract|приложения?)$",
+        r"список используемых источников|список литературы|литература|"
+        r"реферат|рэферат|abstract|приложени[ея])$",
         re.IGNORECASE,
     )
     _chapter_heading = re.compile(
@@ -34,7 +42,9 @@ class DocxFormatter:
     _heading_three = re.compile(r"^\d+\.\d+\.\d+\.?\s+\S.+$")
     _heading_two = re.compile(r"^\d+\.\d+\.?\s+\S.+$")
 
-    def format(self, content: bytes, *, preserve_layout: bool = True) -> FormattingResult:
+    def format(
+        self, content: bytes, *, preserve_layout: bool = True, inspect_only: bool = False
+    ) -> FormattingResult:
         with ZipFile(BytesIO(content)) as source:
             entries = source.infolist()
             if len(entries) > 5000 or sum(item.file_size for item in entries) > 100 * 1024 * 1024:
@@ -48,21 +58,42 @@ class DocxFormatter:
             document, document_namespaces = self._parse_xml(document_xml)
             styles, styles_namespaces = self._parse_xml(styles_xml)
 
-            paragraphs_processed, headings_detected = self._format_document(
-                document, styles, preserve_layout=preserve_layout
-            )
-            titles = {
-                " ".join("".join(n.text or "" for n in p.iter(f"{WORD}t")).split()).casefold()
-                for p in document.iter(f"{WORD}p")
-            }
+            paragraphs = document.findall(f"{WORD}body/{WORD}p")
+            texts = [
+                " ".join("".join(n.text or "" for n in p.iter(f"{WORD}t")).split())
+                for p in paragraphs
+            ]
+            titles = {text.casefold() for text in texts}
             required = {
                 "introduction": {"введение"},
                 "conclusion": {"заключение"},
                 "references": {
-                    "список использованных источников", "список литературы", "литература"
+                    "список использованных источников",
+                    "список используемых источников",
+                    "список литературы",
+                    "литература",
                 },
             }
             missing = tuple(name for name, variants in required.items() if not titles & variants)
+            layout = None
+            if preserve_layout:
+                headings = [self._detect_heading(text) for text in texts]
+                headings_detected = sum(bool(value) for value in headings)
+                layout = inspect_layout(
+                    document,
+                    styles,
+                    texts,
+                    headings,
+                    required["references"],
+                )
+                if inspect_only or not layout.candidates:
+                    return FormattingResult(content, 0, headings_detected, missing, layout)
+                for number in layout.candidates:
+                    for run in text_runs(paragraphs[number - 1]):
+                        self._set_run_font(run, bold=False)
+                paragraphs_processed = len(layout.candidates)
+            else:
+                paragraphs_processed, headings_detected = self._format_document(document, styles)
             output = BytesIO()
             with ZipFile(output, "w", compression=ZIP_DEFLATED) as destination:
                 for item in source.infolist():
@@ -71,13 +102,15 @@ class DocxFormatter:
                             document,
                             document_namespaces,
                         )
-                    elif item.filename == "word/styles.xml":
+                    elif item.filename == "word/styles.xml" and not preserve_layout:
                         data = self._serialize_xml(styles, styles_namespaces)
                     else:
                         data = source.read(item.filename)
                     destination.writestr(item, data)
 
-        return FormattingResult(output.getvalue(), paragraphs_processed, headings_detected, missing)
+        return FormattingResult(
+            output.getvalue(), paragraphs_processed, headings_detected, missing, layout
+        )
 
     @classmethod
     def _parse_xml(
@@ -109,19 +142,7 @@ class DocxFormatter:
         cls,
         document: ElementTree.Element,
         styles: ElementTree.Element,
-        *, preserve_layout: bool,
     ) -> tuple[int, int]:
-        if preserve_layout:
-            # Paragraph and section properties, including inherited styles, are untouched.
-            body = document.find(f"{WORD}body")
-            paragraphs = list(body.findall(f"{WORD}p")) if body is not None else []
-            headings = 0
-            for paragraph in paragraphs:
-                text = "".join(node.text or "" for node in paragraph.iter(f"{WORD}t"))
-                headings += bool(cls._detect_heading(text))
-                for run in paragraph.findall(f"{WORD}r"):
-                    cls._set_run_font(run, bold=False)
-            return len(paragraphs), headings
         cls._set_normal_style(styles)
         cls._set_heading_style(styles, "Heading1", "center")
         cls._set_heading_style(styles, "Heading2", "left")
@@ -153,10 +174,7 @@ class DocxFormatter:
             if heading_style:
                 cls._set_paragraph_style(paragraph, heading_style)
                 headings += 1
-                if (
-                    " ".join(text.split()).casefold() == "введение"
-                    or not has_introduction
-                ):
+                if " ".join(text.split()).casefold() == "введение" or not has_introduction:
                     in_body = True
             elif paragraph in body_paragraphs and in_body:
                 cls._format_body_paragraph(paragraph)
@@ -333,8 +351,18 @@ class DocxFormatter:
         keep_next: bool = False,
     ) -> None:
         indentation = DocxFormatter._get_or_add(paragraph_properties, f"{WORD}ind")
-        for name in ("left", "right", "start", "end", "firstLine", "hanging",
-                     "firstLineChars", "hangingChars", "leftChars", "rightChars"):
+        for name in (
+            "left",
+            "right",
+            "start",
+            "end",
+            "firstLine",
+            "hanging",
+            "firstLineChars",
+            "hangingChars",
+            "leftChars",
+            "rightChars",
+        ):
             indentation.attrib.pop(f"{WORD}{name}", None)
         indentation.set(f"{WORD}firstLine", first_line)
 

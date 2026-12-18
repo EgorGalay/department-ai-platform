@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import rehypeKatex from "rehype-katex";
 import remarkMath from "remark-math";
+import WordReview from "./components/WordReview";
 import Members from "./components/Members";
 import Diagnostics from "./components/Diagnostics";
 import { isLecture, lectureSubject, uploadWithRetry } from "./lectureUpload.mjs";
@@ -19,7 +20,7 @@ function structureWarnings(response) {
   const headings = Number(report.match(/headings=(\d+)/)?.[1] || 0);
   const bodyWarning = missing.includes("introduction")
     ? headings
-      ? " Основной текст оформлен начиная с первого распознанного заголовка."
+      ? " Проверьте, где начинается основной текст."
       : " Начало основного текста не определено: оформление абзацев сохранено. Добавьте заголовок «Введение» или главы."
     : "";
   return missing.length
@@ -52,6 +53,7 @@ export default function HomePage() {
   const [documentError, setDocumentError] = useState("");
   const [uploadStatus, setUploadStatus] = useState("");
   const [isUploading, setIsUploading] = useState(false);
+  const [wordReview, setWordReview] = useState(null);
   const [isFormatting, setIsFormatting] = useState(false);
   const [formatStatus, setFormatStatus] = useState("");
   const [formatError, setFormatError] = useState("");
@@ -461,6 +463,8 @@ export default function HomePage() {
     event.preventDefault();
     const form = event.currentTarget;
     const file = form.elements.file.files[0];
+    const inspect = event.nativeEvent.submitter?.value === "inspect";
+    setWordReview(null);
     setFormatError("");
     setFormatStatus("");
     if (!file) {
@@ -472,7 +476,7 @@ export default function HomePage() {
     try {
       const formData = new FormData();
       formData.append("file", file);
-      const response = await fetch(`${API_BASE_URL}/api/v1/documents/format`, {
+      const response = await fetch(`${API_BASE_URL}/api/v1/documents/${inspect ? "inspect" : "format"}`, {
         method: "POST",
         headers: { Authorization: `Bearer ${sessionStorage.getItem(TOKEN_KEY)}` },
         body: formData,
@@ -482,6 +486,10 @@ export default function HomePage() {
         throw new Error(result.detail || "Не удалось оформить документ.");
       }
 
+      if (inspect) {
+        setWordReview(await response.json());
+        return;
+      }
       const documentBlob = await response.blob();
       const downloadUrl = URL.createObjectURL(documentBlob);
       const link = document.createElement("a");
@@ -492,7 +500,8 @@ export default function HomePage() {
       const report = response.headers.get("X-Formatting-Report") || "";
       const paragraphs = report.match(/paragraphs=(\d+)/)?.[1] || "0";
       const headings = report.match(/headings=(\d+)/)?.[1] || "0";
-      setFormatStatus(`Файл оформлен. Обработано абзацев: ${paragraphs}; распознано заголовков: ${headings}.${structureWarnings(response)}`);
+      const status = paragraphs === "0" ? "Файл оставлен без изменений." : `Исправлено абзацев: ${paragraphs}.`;
+      setFormatStatus(`${status} Распознано заголовков: ${headings}.${structureWarnings(response)}`);
       form.reset();
     } catch (requestError) {
       setFormatError(requestError.message || "Не удалось связаться с backend.");
@@ -611,17 +620,23 @@ export default function HomePage() {
               </div>
             </div>
             <p className="empty-state">
-              В загруженном Word меняются шрифт и размер текста: Times New Roman 14.
+              В основном тексте после введения или заголовка главы исправляем шрифт на Times New Roman, 14 пт.
+              Титульный лист, таблицы, формулы и абзацы со смешанными шрифтами пропускаем.
               Поля, отступы, интервалы и явные разрывы сохраняются. Изменение шрифта может
               повлиять на автоматический перенос строк и страниц; проверьте результат в Word.
             </p>
             <form className="upload-form" onSubmit={formatDiploma}>
               <label htmlFor="diploma-file">Документ Word (.docx), до 25 МБ</label>
-              <input id="diploma-file" name="file" type="file" accept=".docx" />
+              <input id="diploma-file" name="file" type="file" accept=".docx" disabled={isFormatting}
+                onChange={() => { setWordReview(null); setFormatStatus(""); setFormatError(""); }} />
+              <button className="secondary-button" type="submit" value="inspect" disabled={isFormatting}>
+                Проверить без изменений
+              </button>
               <button className="primary-button" disabled={isFormatting} type="submit">
-                {isFormatting ? "Оформляем документ…" : "Оформить и скачать"}
+                {isFormatting ? "Обрабатываем документ…" : "Оформить и скачать"}
               </button>
             </form>
+            {wordReview && <WordReview review={wordReview} />}
             {formatError && <p className="error-message" role="alert">{formatError}</p>}
             {formatStatus && <p className="empty-state" role="status">{formatStatus}</p>}
             <h3 className="raw-text-heading">Оформить готовый текст в Word</h3>

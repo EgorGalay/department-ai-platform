@@ -29,6 +29,25 @@ def format_document(
     _slot: Annotated[None, Depends(file_processing_slot)],
     file: Annotated[UploadFile, File()],
 ) -> StreamingResponse:
+    filename, result = _read_word(file, inspect_only=False)
+    return _docx_download(result, f"{filename[:-5] or 'document'}_formatted.docx")
+
+
+@router.post("/inspect")
+def inspect_document(
+    current_user: CurrentUser,
+    _slot: Annotated[None, Depends(file_processing_slot)],
+    file: Annotated[UploadFile, File()],
+) -> dict[str, object]:
+    _, result = _read_word(file, inspect_only=True)
+    return {
+        "layout": result.layout,
+        "missing": result.missing_sections,
+        "headings": result.headings_detected,
+    }
+
+
+def _read_word(file: UploadFile, *, inspect_only: bool) -> tuple[str, FormattingResult]:
     filename = (file.filename or "document.docx").replace("\\", "/").rsplit("/", 1)[-1]
     if not filename.lower().endswith(".docx"):
         file.file.close()
@@ -43,7 +62,7 @@ def format_document(
         raise HTTPException(status_code=413, detail="Размер файла превышает 25 МБ")
 
     try:
-        result = DocxFormatter().format(content)
+        result = DocxFormatter().format(content, inspect_only=inspect_only)
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
     except (BadZipFile, ParseError, KeyError, RuntimeError, NotImplementedError) as error:
@@ -52,9 +71,7 @@ def format_document(
             detail="Не удалось прочитать документ. Проверьте, что это корректный файл .docx.",
         ) from error
 
-    stem = filename[:-5] or "document"
-    download_name = f"{stem}_formatted.docx"
-    return _docx_download(result, download_name)
+    return filename, result
 
 
 @router.post("/format-text")
@@ -69,7 +86,9 @@ def format_raw_text(
     file: Annotated[UploadFile | None, File()] = None,
 ) -> StreamingResponse:
     if file is not None and text and text.strip():
-        raise HTTPException(status_code=400, detail="Вставьте текст или выберите файл .txt или .pdf")
+        raise HTTPException(
+            status_code=400, detail="Вставьте текст или выберите файл .txt или .pdf"
+        )
 
     if file is not None:
         filename = (file.filename or "").replace("\\", "/").rsplit("/", 1)[-1]
