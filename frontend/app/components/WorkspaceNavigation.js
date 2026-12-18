@@ -1,3 +1,4 @@
+const compactLabels = { chat: "Чат", knowledge: "Лекции", workshop: "Практикум", documents: "Работы", organization: "Профиль" };
 const SECTIONS = [
   { id: "chat", label: "AI-помощник", mark: "✦", description: "Вопросы и работа с лекциями" },
   { id: "knowledge", label: "База знаний", mark: "▤", description: "Материалы ваших предметов" },
@@ -18,7 +19,8 @@ export default function WorkspaceNavigation({ active, onChange, profile, onLogou
             aria-current={active === section.id ? "page" : undefined}
             onClick={() => onChange(section.id)}>
             <span className="navigation-mark" aria-hidden="true">{section.mark}</span>
-            <span>{section.label}</span>
+            <span className="section-label">{section.label}</span>
+            <span className="compact-label">{compactLabels[section.id]}</span>
           </button>
         ))}
       </nav>

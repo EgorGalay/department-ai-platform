@@ -1,9 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import ReactMarkdown from "react-markdown";
-import rehypeKatex from "rehype-katex";
-import remarkMath from "remark-math";
+import MessageBody from "./components/MessageBody";
 import WordReview from "./components/WordReview";
 import Members from "./components/Members";
 import Diagnostics from "./components/Diagnostics";
@@ -52,6 +50,7 @@ export default function HomePage() {
   const [activeSubject, setActiveSubject] = useState("");
   const [documentError, setDocumentError] = useState("");
   const [uploadStatus, setUploadStatus] = useState("");
+  const [deleting, setDeleting] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [wordReview, setWordReview] = useState(null);
   const [isFormatting, setIsFormatting] = useState(false);
@@ -61,11 +60,12 @@ export default function HomePage() {
   const [rawTextStatus, setRawTextStatus] = useState("");
   const [rawTextError, setRawTextError] = useState("");
   const [error, setError] = useState("");
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
     const token = sessionStorage.getItem(TOKEN_KEY);
-    if (token) loadProfile(token);
+    if (token) loadProfile(token).finally(() => setIsLoading(false));
+    else setIsLoading(false);
   }, []);
 
   useEffect(() => {
@@ -80,6 +80,7 @@ export default function HomePage() {
       .then(async (response) => {
         if (!response.ok) throw new Error("Не удалось загрузить список материалов.");
         const nextDocuments = await response.json();
+        if (controller.signal.aborted) return;
         setDocuments(nextDocuments);
         const nextSubjects = nextDocuments.map((document) => document.subject);
         setActiveSubject((current) =>
@@ -195,7 +196,7 @@ export default function HomePage() {
     const sources = (message.sources || []).map((source) =>
       `${source.filename}, фрагмент ${source.chunk_index}`,
     );
-    const text = message.content + (sources.length ? `\n\nИсточники:\n${sources.join("\n")}` : "");
+    const text = message.content + (sources.length && message.answer_mode !== "documents" ? `\n\nИсточники:\n${sources.join("\n")}` : "");
     try {
       if (navigator.clipboard && window.isSecureContext) {
         await navigator.clipboard.writeText(text);
@@ -273,6 +274,19 @@ export default function HomePage() {
   function handleLogout() {
     sessionStorage.removeItem(TOKEN_KEY);
     window.location.reload();
+  }
+
+  function switchOrganization(id) {
+    if (draft.trim() && !window.confirm("При смене организации черновик сообщения будет очищен. Продолжить?")) return;
+    setActiveOrganizationId(id);
+    setConversations([]);
+    setDocuments([]);
+    setDraft("");
+    setUploadSubject("");
+    setActiveSubject("");
+    setDocumentError("");
+    setUploadStatus("");
+    startNewConversation();
   }
 
   function startNewConversation() {
@@ -448,6 +462,7 @@ export default function HomePage() {
 
   async function deleteKnowledgeDocument(id) {
     if (!window.confirm("Удалить материал и его фрагменты из поиска?")) return;
+    setDeleting(true);
     setDocumentError("");
     try {
       const response = await fetch(
@@ -457,6 +472,7 @@ export default function HomePage() {
       if (!response.ok) throw new Error("Не удалось удалить материал. Попробуйте снова.");
       setDocuments((current) => current.filter((item) => item.id !== id));
     } catch (error) { setDocumentError(error.message); }
+    finally { setDeleting(false); }
   }
 
   async function formatDiploma(event) {
@@ -562,7 +578,9 @@ export default function HomePage() {
     }
   }
 
-  const adminMembership = profile?.memberships.find((item) => item.role === "admin");
+  const adminMembership = profile?.memberships.find(
+    (item) => item.organization_id === activeOrganizationId && item.role === "admin",
+  );
   const availableSubjects = [...new Set(documents.map((document) => document.subject))].sort();
 
   return (
@@ -572,6 +590,7 @@ export default function HomePage() {
           <span className="brand-mark">D</span>
           <span>Department AI Platform</span>
         </a>
+        {profile && <button className="mobile-logout" type="button" onClick={handleLogout}>Выйти</button>}
         <span className="local-label">Локальная платформа кафедры</span>
       </header>
 
@@ -585,7 +604,22 @@ export default function HomePage() {
               <h1 id="workspace-title">{SECTIONS.find((item) => item.id === activeSection)?.label}</h1>
               <p>{SECTIONS.find((item) => item.id === activeSection)?.description}</p>
             </div>
-            <span className="workspace-badge">{profile.offline_mode ? "Автономный режим" : "Ваше пространство"}</span>
+            {profile.memberships.length > 1 ? (
+              <label className="workspace-org">
+                Организация
+                <select id="workspace-organization" value={activeOrganizationId}
+                  disabled={isSending || isLoadingHistory || isUploading || deleting}
+                  onChange={(event) => switchOrganization(event.target.value)}>
+                  {profile.memberships.map((item) => (
+                    <option key={item.organization_id} value={item.organization_id}>
+                      {item.organization_name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : (
+              <span className="workspace-badge">{profile.offline_mode ? "Автономный режим" : "Ваше пространство"}</span>
+            )}
           </header>
           <div hidden={activeSection !== "organization"}>
           <p className="eyebrow">Личный кабинет</p>
@@ -669,14 +703,12 @@ export default function HomePage() {
             {rawTextError && <p className="error-message" role="alert">{rawTextError}</p>}
             {rawTextStatus && <p className="empty-state" role="status">{rawTextStatus}</p>}
           </section>
-          {activeSection === "organization" && profile.memberships
-            .filter((item) => item.role === "admin")
-            .map((membership) => (
-              <Members key={membership.organization_id} membership={membership}
-                api={API_BASE_URL} tokenKey={TOKEN_KEY} />
-            ))}
+          {activeSection === "organization" && adminMembership && (
+            <Members key={`members-${activeOrganizationId}`} membership={adminMembership}
+              api={API_BASE_URL} tokenKey={TOKEN_KEY} />
+          )}
           {profile.memberships.length > 0 && (
-            <section hidden={activeSection !== "knowledge"} className="knowledge-panel" aria-label="Материалы базы знаний">
+            <section key={`knowledge-${activeOrganizationId}`} hidden={activeSection !== "knowledge"} className="knowledge-panel" aria-label="Материалы базы знаний">
               <div className="chat-heading">
                 <div>
                   <p className="eyebrow">База знаний</p>
@@ -706,7 +738,7 @@ export default function HomePage() {
                   <input id="lecture-files" name="files" type="file" accept=".doc,.docx,.pdf,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document" multiple />
                   <label htmlFor="lecture-folder">Папка предмета или общая папка с подпапками по предметам. Папки diploms пропускаются.</label>
                   <input id="lecture-folder" name="folder" type="file" accept=".doc,.docx,.pdf,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document" webkitdirectory="" directory="" multiple />
-                  <button className="primary-button" disabled={isUploading} type="submit">
+                  <button className="primary-button" disabled={isUploading || deleting} type="submit">
                     {isUploading ? "Индексируем материалы…" : "Загрузить в базу знаний"}
                   </button>
                 </form>
@@ -721,7 +753,7 @@ export default function HomePage() {
                     {profile.memberships.some((membership) =>
                       membership.organization_id === activeOrganizationId && ["admin", "teacher"].includes(membership.role),
                     ) && <button type="button" className="secondary-button"
-                      onClick={() => deleteKnowledgeDocument(document.id)}>Удалить</button>}
+                      disabled={isUploading || deleting} onClick={() => deleteKnowledgeDocument(document.id)}>Удалить</button>}
                   </li>
                 ))}
                 {documents.length === 0 && <li className="empty-state">Материалы пока не загружены.</li>}
@@ -730,35 +762,7 @@ export default function HomePage() {
           )}
           {profile.memberships.length > 0 && (
             <section hidden={activeSection !== "chat"} className="chat-panel" aria-label="Чат с AI-помощником">
-              <div className="chat-heading">
-                <div>
-                  <p className="eyebrow">AI-помощник</p>
-                  <h2>Чат</h2>
-                </div>
-                <button className="secondary-button new-chat-button" onClick={startNewConversation} disabled={isSending || isLoadingHistory} type="button">
-                  Новый чат
-                </button>
-              </div>
-              {profile.memberships.length > 1 && (
-                <label className="organization-select-label" htmlFor="chat-organization">
-                  Организация
-                  <select
-                    id="chat-organization"
-                    disabled={isSending || isLoadingHistory || isUploading}
-                    onChange={(event) => {
-                      setActiveOrganizationId(event.target.value);
-                      startNewConversation();
-                    }}
-                    value={activeOrganizationId}
-                  >
-                    {profile.memberships.map((membership) => (
-                      <option key={membership.organization_id} value={membership.organization_id}>
-                        {membership.organization_name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
+              <div className="chat-tools">
               <label className="organization-select-label" htmlFor="saved-conversations">
                 Сохранённые диалоги
                 <select id="saved-conversations" value={conversationId || ""}
@@ -772,18 +776,6 @@ export default function HomePage() {
                   ))}
                 </select>
               </label>
-              {conversationId && (
-                <button className="secondary-button" type="button"
-                  disabled={isSending || isLoadingHistory} onClick={renameConversation}>
-                  Переименовать диалог
-                </button>
-              )}
-              {conversationId && (
-                <button className="secondary-button" type="button"
-                  disabled={isSending || isLoadingHistory} onClick={deleteConversation}>
-                  Удалить диалог
-                </button>
-              )}
               {isLoadingHistory && <p role="status">Обрабатываем диалог…</p>}
               {availableSubjects.length > 0 && (
                 <label className="organization-select-label" htmlFor="chat-subject">
@@ -807,8 +799,19 @@ export default function HomePage() {
                   </select>
                 </label>
               )}
+                <div className="dialog-actions">
+                  <button className="secondary-button new-chat-button" type="button"
+                    onClick={startNewConversation} disabled={isSending || isLoadingHistory}>+ Новый чат</button>
+                  {conversationId && <>
+                    <button type="button" disabled={isSending || isLoadingHistory}
+                      onClick={renameConversation}>Переименовать</button>
+                    <button type="button" disabled={isSending || isLoadingHistory}
+                      onClick={deleteConversation}>Удалить</button>
+                  </>}
+                </div>
+              </div>
               {profile.offline_mode ? (
-                <p className="answer-mode">Поиск по словам в локальных документах. Введите ключевые слова. Ответ содержит только цитаты, без Qwen.</p>
+                <p className="answer-mode">Локальный поиск по словам · Только цитаты</p>
               ) : <div className="answer-mode">
                 <label htmlFor="model-knowledge">
                   <input id="model-knowledge" type="checkbox" checked={allowModelKnowledge}
@@ -837,30 +840,10 @@ export default function HomePage() {
                       {item.answer_mode === "documents" ? "Только документы"
                         : item.answer_mode === "combined" ? "С дополнениями модели" : "Режим не сохранён"}
                     </small>}
-                    <div className="markdown-content">
-                      <ReactMarkdown
-                        remarkPlugins={[remarkMath]}
-                        rehypePlugins={[[rehypeKatex, { throwOnError: false }]]}
-                      >
-                        {item.content}
-                      </ReactMarkdown>
-                    </div>
+                    <MessageBody item={item} question={messages[index - 1]?.content || ""} />
                     {item.role === "assistant" && item.content && !isSending && (
                       <button className="copy-answer-button" type="button"
-                        onClick={() => copyAnswer(item)}>Копировать ответ</button>
-                    )}
-                    {item.sources?.length > 0 && (
-                      <ul className="message-sources">
-                        {item.sources.map((source, sourceIndex) => (
-                          <li key={`${source.filename}-${source.chunk_index}-${sourceIndex}`}>
-                            <details>
-                              <summary>{source.filename}, фрагмент {source.chunk_index}</summary>
-                              {source.subject && <p className="source-subject">Предмет: {source.subject}</p>}
-                              <p className="source-excerpt">{source.text || "Текст фрагмента не сохранён для этого ответа."}</p>
-                            </details>
-                          </li>
-                        ))}
-                      </ul>
+                        onClick={() => copyAnswer(item)}>{item.answer_mode === "documents" && item.sources?.length ? "Копировать полные фрагменты" : "Копировать ответ"}</button>
                     )}
                   </article>
                 ))}
@@ -875,11 +858,12 @@ export default function HomePage() {
                   aria-label="Сообщение помощнику"
                   onChange={(event) => setDraft(event.target.value)}
                   placeholder="Напиши сообщение…"
-                  rows={2}
+                  rows={1}
                   value={draft}
                 />
-                <button className="primary-button" disabled={isSending || !draft.trim()} type="submit">
-                  {isSending ? "Отправка…" : "Отправить"}
+                <button className="primary-button" aria-label="Отправить" disabled={isSending || !draft.trim()} type="submit">
+                  <span>{isSending ? "Отправка…" : "Отправить"}</span>
+                  <span aria-hidden="true">↑</span>
                 </button>
               </form>
             </section>
@@ -897,6 +881,7 @@ export default function HomePage() {
           <form className="login-form" onSubmit={handleSubmit}>
             <label htmlFor="email">Email</label>
             <input
+              disabled={isLoading}
               autoComplete="username"
               id="email"
               onChange={(event) => setEmail(event.target.value)}
@@ -912,6 +897,7 @@ export default function HomePage() {
             </>}
             <label htmlFor="password">Пароль</label>
             <input
+              disabled={isLoading}
               autoComplete={joining ? "off" : "current-password"}
               id="password"
               onChange={(event) => setPassword(event.target.value)}

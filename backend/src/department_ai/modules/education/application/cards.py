@@ -18,7 +18,8 @@ def build_cards(excerpts: list[tuple[int, str]]) -> list[Card]:
     seen: set[str] = set()
     for index, text in excerpts:
         for sentence in re.split(r"(?<=[.!?])\s+|\n+", text.strip()):
-            if not 40 <= len(sentence) <= 420 or sentence[-1] not in ".!?":
+            sentence = re.sub(r"^(?:ВВЕДЕНИЕ|ЗАКЛЮЧЕНИЕ)\s+", "", sentence)
+            if not 30 <= len(sentence) <= 420 or sentence[-1] not in ".!?":
                 continue
             match = DEFINITION.match(sentence)
             if not match or match[1].casefold() in seen:
