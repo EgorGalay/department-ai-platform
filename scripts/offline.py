@@ -1,5 +1,6 @@
 """Run the local backend without Docker or a remote model."""
 
+import argparse
 import os
 import secrets
 from pathlib import Path
@@ -12,8 +13,15 @@ from sqlalchemy import select
 
 def main() -> None:
     root = Path(__file__).resolve().parents[1]
-    os.chdir(root / "backend")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--database", type=Path, help="Existing offline SQLite file")
+    args = parser.parse_args()
     database = root / "data" / "offline.sqlite3"
+    if args.database:
+        database = args.database.resolve()
+        if not database.is_file():
+            parser.error("Файл базы не найден")
+    os.chdir(root / "backend")
     database.parent.mkdir(exist_ok=True)
     os.environ.update(
         ENVIRONMENT="development",

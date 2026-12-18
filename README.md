@@ -35,7 +35,7 @@ DOC нужен antiword или Word на Windows. Поиск учитывает 
 Например, для «векторный» и «вектора» введите «вектор». Qwen, семантический поиск и
 синхронизация с сервером отключены. SQLite должна поддерживать FTS5.
 
-Подробности о [проверках и приглашениях](docs/development/local-verification.md).
+[Проверки и приглашения](docs/development/local-verification.md) · [Резервные копии](docs/development/backup-restore.md)
 
 ## Требования для локального запуска
 
