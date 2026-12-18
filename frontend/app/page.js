@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import rehypeKatex from "rehype-katex";
 import remarkMath from "remark-math";
+import Diagnostics from "./components/Diagnostics";
 import Workshop from "./components/Workshop";
 import WorkspaceNavigation, { SECTIONS } from "./components/WorkspaceNavigation";
 
@@ -593,6 +594,7 @@ export default function HomePage() {
     }
   }
 
+  const adminMembership = profile?.memberships.find((item) => item.role === "admin");
   const availableSubjects = [...new Set(documents.map((document) => document.subject))].sort();
 
   return (
@@ -635,6 +637,9 @@ export default function HomePage() {
             <p className="empty-state">Пока нет членства в организациях.</p>
           )}
           </div>
+          {activeSection === "organization" && adminMembership && (
+            <Diagnostics membership={adminMembership} api={API_BASE_URL} tokenKey={TOKEN_KEY} />
+          )}
           {activeSection === "workshop" && activeOrganizationId && (
             <Workshop key={[activeOrganizationId, ...documents.map((doc) => doc.id)].join(":")}
               api={API_BASE_URL} tokenKey={TOKEN_KEY} documents={documents} organizationId={activeOrganizationId} />

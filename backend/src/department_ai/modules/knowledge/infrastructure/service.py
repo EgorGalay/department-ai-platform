@@ -136,7 +136,13 @@ class KnowledgeService:
                     }
                 }
             ).encode()
-            self._request(f"{self.qdrant_url}/collections/{COLLECTION}", payload, "PUT")
+            try:
+                self._request(f"{self.qdrant_url}/collections/{COLLECTION}", payload, "PUT")
+            except HTTPError as conflict:
+                if conflict.code != 409:
+                    raise
+                # A concurrent request may have created the collection first.
+                self._request(f"{self.qdrant_url}/collections/{COLLECTION}")
 
     def index_document(
         self,

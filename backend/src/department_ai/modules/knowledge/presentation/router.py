@@ -7,6 +7,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel
 from sqlalchemy import select
 
+from department_ai.api.v1.file_processing import file_processing_slot
 from department_ai.core.config.settings import Settings, get_settings
 from department_ai.modules.identity.infrastructure.models import OrganizationMembership
 from department_ai.modules.identity.presentation.dependencies import (
@@ -48,19 +49,22 @@ def list_documents(
     response_model=DocumentResponse,
     status_code=status.HTTP_201_CREATED,
 )
-async def upload_document(
+def upload_document(
     organization_id: UUID,
     current_user: CurrentUser,
     session: DatabaseSession,
     settings: Annotated[Settings, Depends(get_settings)],
     file: Annotated[UploadFile, File()],
     subject: Annotated[str, Form(min_length=1, max_length=120)],
+    _slot: Annotated[None, Depends(file_processing_slot)],
     replace_id: Annotated[UUID | None, Form()] = None,
 ) -> KnowledgeDocument:
     membership = _membership(current_user.id, organization_id, session)
     if membership.role not in {"admin", "teacher"}:
         raise HTTPException(status_code=403, detail="Преподавательские права обязательны")
     filename = (file.filename or "").replace("\\", "/").rsplit("/", 1)[-1]
+    if len(filename) > 255:
+        raise HTTPException(status_code=422, detail="Имя файла длиннее 255 символов")
     if filename.startswith("~$"):
         raise HTTPException(status_code=400, detail="Временный файл Word загружать нельзя")
     if not filename.lower().endswith((".doc", ".docx")):
@@ -68,11 +72,13 @@ async def upload_document(
     subject = subject.strip()
     if not subject:
         raise HTTPException(status_code=422, detail="Укажите название предмета")
-    content = await file.read(25 * 1024 * 1024 + 1)
+    content = file.file.read(25 * 1024 * 1024 + 1)
     if len(content) > 25 * 1024 * 1024:
         raise HTTPException(status_code=413, detail="Размер файла превышает 25 МБ")
 
-    previous = session.get(KnowledgeDocument, replace_id) if replace_id else None
+    previous = (
+        session.get(KnowledgeDocument, replace_id, with_for_update=True) if replace_id else None
+    )
     if replace_id and (previous is None or previous.organization_id != organization_id):
         raise HTTPException(status_code=404, detail="Заменяемый документ не найден")
     service = KnowledgeService(settings)
@@ -107,7 +113,7 @@ async def upload_document(
             status_code=503, detail="Не удалось проиндексировать документ"
         ) from error
     finally:
-        await file.close()
+        file.file.close()
 
 
 @router.delete("/{organization_id}/documents/{document_id}", status_code=204)
@@ -119,7 +125,7 @@ def delete_document(
     membership = _membership(current_user.id, organization_id, session)
     if membership.role not in {"admin", "teacher"}:
         raise HTTPException(status_code=403, detail="Преподавательские права обязательны")
-    document = session.get(KnowledgeDocument, document_id)
+    document = session.get(KnowledgeDocument, document_id, with_for_update=True)
     if document is None or document.organization_id != organization_id:
         raise HTTPException(status_code=404, detail="Документ не найден")
     try:

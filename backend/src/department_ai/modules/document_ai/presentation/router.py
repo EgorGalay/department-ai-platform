@@ -4,9 +4,10 @@ from urllib.parse import quote
 from xml.etree.ElementTree import ParseError
 from zipfile import BadZipFile
 
-from fastapi import APIRouter, File, Form, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 from fastapi.responses import StreamingResponse
 
+from department_ai.api.v1.file_processing import file_processing_slot
 from department_ai.modules.document_ai.infrastructure.docx_formatter import (
     DocxFormatter,
     FormattingResult,
@@ -22,20 +23,21 @@ MAX_TEXT_SIZE = 5 * 1024 * 1024
 
 
 @router.post("/format")
-async def format_document(
+def format_document(
     current_user: CurrentUser,
+    _slot: Annotated[None, Depends(file_processing_slot)],
     file: Annotated[UploadFile, File()],
 ) -> StreamingResponse:
     filename = (file.filename or "document.docx").replace("\\", "/").rsplit("/", 1)[-1]
     if not filename.lower().endswith(".docx"):
-        await file.close()
+        file.file.close()
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Пока поддерживаются документы Word в формате .docx",
         )
 
-    content = await file.read(MAX_DOCUMENT_SIZE + 1)
-    await file.close()
+    content = file.file.read(MAX_DOCUMENT_SIZE + 1)
+    file.file.close()
     if len(content) > MAX_DOCUMENT_SIZE:
         raise HTTPException(status_code=413, detail="Размер файла превышает 25 МБ")
 
@@ -55,8 +57,9 @@ async def format_document(
 
 
 @router.post("/format-text")
-async def format_raw_text(
+def format_raw_text(
     current_user: CurrentUser,
+    _slot: Annotated[None, Depends(file_processing_slot)],
     title: Annotated[str, Form(min_length=1, max_length=250)],
     text: Annotated[str | None, Form()] = None,
     student_name: Annotated[str | None, Form(max_length=150)] = None,
@@ -72,9 +75,9 @@ async def format_raw_text(
         try:
             if not filename.lower().endswith(".txt"):
                 raise HTTPException(status_code=400, detail="Поддерживаются текстовые файлы .txt")
-            content = await file.read(MAX_TEXT_SIZE + 1)
+            content = file.file.read(MAX_TEXT_SIZE + 1)
         finally:
-            await file.close()
+            file.file.close()
         if len(content) > MAX_TEXT_SIZE:
             raise HTTPException(status_code=413, detail="Размер текста превышает 5 МБ")
         try:

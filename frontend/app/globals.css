@@ -715,3 +715,10 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .workshop article { margin-top: 18px; padding: 16px; border: 1px solid var(--line); border-radius: 12px; line-height: 1.6; }
 .workshop summary { cursor: pointer; color: #274f9f; }
 .workshop small { color: #59677c; }
+.diagnostics { margin-top: 24px !important; }
+.service-check { padding-top: 14px; margin-top: 14px; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.service-check span { margin-left: 10px; font-size: 14px; font-weight: 600; }
+.service-check [data-status="ok"] { color: #136543; }
+.service-check [data-status="warning"] { color: #845005; }
+.service-check [data-status="error"] { color: #a32832; }
+.service-check div { margin-top: 6px; color: #52617a; }
