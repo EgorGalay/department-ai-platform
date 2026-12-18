@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, s
 from fastapi.responses import StreamingResponse
 
 from department_ai.api.v1.file_processing import file_processing_slot
+from department_ai.infrastructure.file_storage.pdf_text import read_pdf
 from department_ai.modules.document_ai.infrastructure.docx_formatter import (
     DocxFormatter,
     FormattingResult,
@@ -68,28 +69,32 @@ def format_raw_text(
     file: Annotated[UploadFile | None, File()] = None,
 ) -> StreamingResponse:
     if file is not None and text and text.strip():
-        raise HTTPException(status_code=400, detail="Вставьте текст или выберите .txt файл")
+        raise HTTPException(status_code=400, detail="Вставьте текст или выберите файл .txt или .pdf")
 
     if file is not None:
         filename = (file.filename or "").replace("\\", "/").rsplit("/", 1)[-1]
+        pdf = filename.lower().endswith(".pdf")
+        limit = MAX_DOCUMENT_SIZE if pdf else MAX_TEXT_SIZE
         try:
-            if not filename.lower().endswith(".txt"):
-                raise HTTPException(status_code=400, detail="Поддерживаются текстовые файлы .txt")
-            content = file.file.read(MAX_TEXT_SIZE + 1)
+            if not pdf and not filename.lower().endswith(".txt"):
+                raise HTTPException(status_code=400, detail="Поддерживаются файлы .txt и .pdf")
+            content = file.file.read(limit + 1)
         finally:
             file.file.close()
-        if len(content) > MAX_TEXT_SIZE:
-            raise HTTPException(status_code=413, detail="Размер текста превышает 5 МБ")
+        if len(content) > limit:
+            raise HTTPException(status_code=413, detail=f"Файл превышает {limit // 1024**2} МБ")
         try:
-            raw_text = content.decode("utf-8-sig")
-        except UnicodeDecodeError:
-            try:
-                raw_text = content.decode("cp1251")
-            except UnicodeDecodeError as error:
-                raise HTTPException(
-                    status_code=422,
-                    detail="Не удалось прочитать .txt файл",
-                ) from error
+            if pdf:
+                raw_text = read_pdf(content)
+            else:
+                try:
+                    raw_text = content.decode("utf-8-sig")
+                except UnicodeDecodeError:
+                    raw_text = content.decode("cp1251")
+        except UnicodeDecodeError as error:
+            raise HTTPException(status_code=422, detail="Не удалось прочитать файл") from error
+        except ValueError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from error
     else:
         raw_text = text or ""
         if len(raw_text.encode("utf-8")) > MAX_TEXT_SIZE:

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { lectureSubject, uploadWithRetry } from "../app/lectureUpload.mjs";
+import { isLecture, lectureSubject, uploadWithRetry } from "../app/lectureUpload.mjs";
 
 test("manual subject and one or several lecture folders", () => {
   assert.equal(lectureSubject({}, "  ИЭ  "), "ИЭ");
@@ -33,4 +33,13 @@ test("do not duplicate uploads after ambiguous failures", async () => {
     assert.equal(result.status, status);
   }
   await assert.rejects(uploadWithRetry(() => Promise.reject(new Error("offline")), assert.fail), /offline/);
+});
+
+test("bulk lecture selection excludes diploma folders and Word temporary files", () => {
+  assert.ok(isLecture({ name: "Глава.PDF" }));
+  assert.ok(isLecture({ name: "АГ11.doc" }));
+  assert.ok(isLecture({ name: "Материалы.docx" }));
+  assert.ok(!isLecture({ name: "Пример.docx", webkitRelativePath: "row/diploms/Пример.docx" }));
+  assert.ok(!isLecture({ name: "~$АГ11.doc" }));
+  assert.ok(!isLecture({ name: "lecture.pdf.zip" }));
 });

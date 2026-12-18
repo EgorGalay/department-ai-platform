@@ -15,6 +15,7 @@ from xml.etree import ElementTree
 from zipfile import BadZipFile, ZipFile
 
 from department_ai.core.config.settings import Settings
+from department_ai.infrastructure.file_storage.pdf_text import read_pdf
 
 COLLECTION = "department_knowledge"
 CHUNK_SIZE = 1200
@@ -25,6 +26,17 @@ class KnowledgeService:
     def __init__(self, settings: Settings) -> None:
         self.settings = settings
         self.qdrant_url = settings.qdrant_url.rstrip("/")
+
+    def read_lecture(self, filename: str, content: bytes) -> str:
+        match Path(filename).suffix.lower():
+            case ".doc":
+                return self.read_doc(content)
+            case ".docx":
+                return self.read_docx(content)
+            case ".pdf":
+                return read_pdf(content)
+            case _:
+                raise ValueError("Поддерживаются файлы .doc, .docx и .pdf")
 
     @staticmethod
     def read_docx(content: bytes) -> str:

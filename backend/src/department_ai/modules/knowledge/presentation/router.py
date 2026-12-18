@@ -67,8 +67,8 @@ def upload_document(
         raise HTTPException(status_code=422, detail="Имя файла длиннее 255 символов")
     if filename.startswith("~$"):
         raise HTTPException(status_code=400, detail="Временный файл Word загружать нельзя")
-    if not filename.lower().endswith((".doc", ".docx")):
-        raise HTTPException(status_code=400, detail="Поддерживаются файлы Word .doc и .docx")
+    if not filename.lower().endswith((".doc", ".docx", ".pdf")):
+        raise HTTPException(status_code=400, detail="Поддерживаются файлы .doc, .docx и .pdf")
     subject = subject.strip()
     if not subject:
         raise HTTPException(status_code=422, detail="Укажите название предмета")
@@ -83,10 +83,7 @@ def upload_document(
         raise HTTPException(status_code=404, detail="Заменяемый документ не найден")
     service = KnowledgeService(settings)
     try:
-        text = (
-            service.read_docx(content)
-            if filename.lower().endswith(".docx") else service.read_doc(content)
-        )
+        text = service.read_lecture(filename, content)
         chunks = service.split_text(text)
         if not chunks:
             raise ValueError("В документе не найден текст")

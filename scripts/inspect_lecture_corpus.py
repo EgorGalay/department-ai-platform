@@ -1,4 +1,4 @@
-"""Check how the RAG document extractor processes local .doc lecture files."""
+"""Check how the RAG document extractor processes local Word and PDF lecture files."""
 
 import argparse
 import subprocess
@@ -20,10 +20,13 @@ def main() -> int:
 
     service = KnowledgeService(Settings())
     files = sorted(
-        path for path in args.folder.rglob("*.doc") if not path.name.startswith("~$")
+        path for path in args.folder.rglob("*")
+        if path.is_file() and path.suffix.lower() in {".doc", ".docx", ".pdf"}
+        and not path.name.startswith("~$")
+        and all(part.lower() != "diploms" for part in path.relative_to(args.folder).parts)
     )
     if not files:
-        print(f"Файлы .doc не найдены: {args.folder}")
+        print(f"Файлы Word и PDF не найдены: {args.folder}")
         return 1
 
     print(f"Проверка: {args.folder} ({len(files)} документов)")
@@ -36,7 +39,7 @@ def main() -> int:
         totals.setdefault(subject, [0, 0, 0, 0])
         totals[subject][0] += 1
         try:
-            text = service.read_doc(path.read_bytes())
+            text = service.read_lecture(path.name, path.read_bytes())
             chunks = service.split_text(text)
             status = "OK" if len(text) >= 200 else "ПРОВЕРИТЬ: мало текста"
             totals[subject][1] += len(text)

@@ -1,3 +1,9 @@
+export function isLecture(file) {
+  const folders = file.webkitRelativePath?.split("/").slice(0, -1) || [];
+  return !file.name.startsWith("~$") && /\.(docx?|pdf)$/i.test(file.name)
+    && !folders.some((folder) => folder.toLowerCase() === "diploms");
+}
+
 export function lectureSubject(file, manualSubject) {
   const folders = file.webkitRelativePath?.split("/").slice(0, -1) || [];
   return (folders[1] || folders[0] || manualSubject).trim();

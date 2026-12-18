@@ -5,7 +5,7 @@ import ReactMarkdown from "react-markdown";
 import rehypeKatex from "rehype-katex";
 import remarkMath from "remark-math";
 import Diagnostics from "./components/Diagnostics";
-import { lectureSubject, uploadWithRetry } from "./lectureUpload.mjs";
+import { isLecture, lectureSubject, uploadWithRetry } from "./lectureUpload.mjs";
 import Workshop from "./components/Workshop";
 import WorkspaceNavigation, { SECTIONS } from "./components/WorkspaceNavigation";
 
@@ -416,12 +416,10 @@ export default function HomePage() {
       ...Array.from(form.elements.files.files),
       ...Array.from(form.elements.folder.files),
     ];
-    const files = selectedFiles.filter(
-      (file) => !file.name.startsWith("~$") && /\.docx?$/i.test(file.name),
-    );
+    const files = selectedFiles.filter(isLecture);
     if (!activeOrganizationId) return;
     if (!files.length) {
-      setDocumentError("Выберите файлы Word .doc или .docx.");
+      setDocumentError("Выберите файлы .doc, .docx или .pdf.");
       return;
     }
     const replaceId = form.elements.replace_id?.value || "";
@@ -548,11 +546,11 @@ export default function HomePage() {
     setRawTextStatus("");
 
     if (file && rawText) {
-      setRawTextError("Вставьте текст или выберите .txt файл.");
+      setRawTextError("Вставьте текст или выберите файл .txt или .pdf.");
       return;
     }
     if (!file && !rawText) {
-      setRawTextError("Вставьте текст работы или выберите .txt файл.");
+      setRawTextError("Вставьте текст работы или выберите файл .txt или .pdf.");
       return;
     }
 
@@ -664,7 +662,7 @@ export default function HomePage() {
             {formatStatus && <p className="empty-state" role="status">{formatStatus}</p>}
             <h3 className="raw-text-heading">Оформить готовый текст в Word</h3>
             <p className="empty-state">
-              Вставьте уже написанный текст работы или загрузите .txt. Это оформление текста, а не генерация по заданию. Заголовки введения и глав
+              Вставьте уже написанный текст работы или загрузите TXT или PDF. Из PDF переносится только текст. Таблицы, изображения и вёрстка не сохраняются. Страницы без текста пропускаются. Заголовки введения и глав
               будут оформлены автоматически. Оглавление и номера страниц добавляются автоматически. В Word обновите поля: Ctrl+A, F9.
             </p>
             <form className="upload-form" onSubmit={formatRawText}>
@@ -676,8 +674,8 @@ export default function HomePage() {
               <input id="raw-group" name="group_name" maxLength={80} />
               <label htmlFor="raw-supervisor">Руководитель</label>
               <input id="raw-supervisor" name="supervisor_name" maxLength={200} />
-              <label htmlFor="raw-file">Или выберите текстовый файл (.txt)</label>
-              <input id="raw-file" name="raw_file" type="file" accept=".txt,text/plain" />
+              <label htmlFor="raw-file">Или выберите TXT до 5 МБ или текстовый PDF до 25 МБ</label>
+              <input id="raw-file" name="raw_file" type="file" accept=".txt,.pdf,text/plain,application/pdf" />
               <label htmlFor="raw-text">Текст работы, до 5 МБ</label>
               <textarea
                 id="raw-text"
@@ -744,10 +742,10 @@ export default function HomePage() {
                       {item.subject} — {item.filename}
                     </option>)}
                   </select>
-                  <label htmlFor="lecture-files">Выберите отдельные файлы Word (.doc или .docx)</label>
-                  <input id="lecture-files" name="files" type="file" accept=".doc,.docx,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document" multiple />
-                  <label htmlFor="lecture-folder">Папка предмета или общая папка с подпапками по предметам</label>
-                  <input id="lecture-folder" name="folder" type="file" accept=".doc,.docx,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document" webkitdirectory="" directory="" multiple />
+                  <label htmlFor="lecture-files">Выберите отдельные файлы Word или PDF с текстом</label>
+                  <input id="lecture-files" name="files" type="file" accept=".doc,.docx,.pdf,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document" multiple />
+                  <label htmlFor="lecture-folder">Папка предмета или общая папка с подпапками по предметам. Папки diploms пропускаются.</label>
+                  <input id="lecture-folder" name="folder" type="file" accept=".doc,.docx,.pdf,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document" webkitdirectory="" directory="" multiple />
                   <button className="primary-button" disabled={isUploading} type="submit">
                     {isUploading ? "Индексируем материалы…" : "Загрузить в базу знаний"}
                   </button>

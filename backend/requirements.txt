@@ -53,6 +53,8 @@ pydantic-settings==2.16.3
     # via department-ai-platform
 pyjwt==2.15.1
     # via department-ai-platform
+pypdf==7.4.1
+    # via department-ai-platform
 python-dotenv==1.2.4
     # via
     #   department-ai-platform
