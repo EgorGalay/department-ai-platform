@@ -212,18 +212,18 @@ class KnowledgeService:
         result = self._request(
             f"{self.qdrant_url}/collections/{COLLECTION}/points/query", payload, "POST"
         )
-        query_result = result.get("result")
-        if not isinstance(query_result, dict):
-            return []
-        points = query_result.get("points")
+        result_data = result.get("result")
+        points = result_data.get("points") if isinstance(result_data, dict) else None
         if not isinstance(points, list):
-            return []
+            raise RuntimeError("Invalid search response from Qdrant")
         relevant_points: list[dict[str, object]] = []
         for point in points:
-            if not isinstance(point, dict):
-                continue
+            if not isinstance(point, dict) or not isinstance(point.get("payload"), dict):
+                raise RuntimeError("Invalid search point from Qdrant")
             score = point.get("score")
-            if isinstance(score, (int, float)) and score >= self.settings.rag_min_score:
+            if not isinstance(score, (int, float)):
+                raise RuntimeError("Missing similarity score from Qdrant")
+            if score >= self.settings.rag_min_score:
                 relevant_points.append(point)
         return relevant_points[:5]
 

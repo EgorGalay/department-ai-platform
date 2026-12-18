@@ -181,6 +181,24 @@ def chat(
         remaining -= len(item["content"])
     history = list(reversed(bounded_history))
 
+    service = KnowledgeService(settings)
+    search_warning = ""
+    try:
+        query = payload.message
+        if history and len(payload.message) < 160:
+            previous_question = next(
+                (item["content"] for item in reversed(history) if item["role"] == "user"), ""
+            )
+            query = f"{previous_question[:1000]}\n{payload.message}"
+        matches = service.search(payload.organization_id, query, payload.subject)
+    except (OSError, ValueError, RuntimeError) as error:
+        if not payload.allow_model_knowledge:
+            raise HTTPException(
+                status_code=503, detail="Поиск по документам недоступен. Повторите запрос позже."
+            ) from error
+        search_warning = "Поиск по документам недоступен. Ответ основан на знаниях модели.\n\n"
+        matches = []
+
     if conversation is None:
         conversation = Conversation(
             title=" ".join(payload.message.split())[:120] or "Без названия",
@@ -200,17 +218,6 @@ def chat(
         )
     )
     session.commit()
-    service = KnowledgeService(settings)
-    try:
-        query = payload.message
-        if history and len(payload.message) < 160:
-            previous_question = next(
-                (item["content"] for item in reversed(history) if item["role"] == "user"), ""
-            )
-            query = f"{previous_question[:1000]}\n{payload.message}"
-        matches = service.search(payload.organization_id, query, payload.subject)
-    except (HTTPError, URLError, TimeoutError, ValueError, RuntimeError):
-        matches = []
     sources: list[dict[str, object]] = []
     for point in matches:
         point_payload = point.get("payload")
@@ -289,6 +296,8 @@ def chat(
             }
             yield f"data: {json.dumps(completion, ensure_ascii=False)}\n\n"
             return
+        if search_warning:
+            yield f"data: {json.dumps({'token': search_warning}, ensure_ascii=False)}\n\n"
         answer_parts: list[str] = []
         done_reason = ""
         completed = False
@@ -323,6 +332,7 @@ def chat(
             yield f"data: {json.dumps({'error': 'Ollama returned an empty response'})}\n\n"
             return
 
+        answer = search_warning + answer
         citations = [
             {key: source.get(key) for key in ("filename", "chunk_index", "subject", "text")}
             for source in sources

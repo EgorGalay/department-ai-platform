@@ -349,6 +349,10 @@ export default function HomePage() {
       });
       if (!response.ok) {
         const result = await response.json();
+        if (response.status === 503) {
+          setMessages((current) => current.slice(0, -2));
+          setDraft((current) => current || message);
+        }
         throw new Error(result.detail || "Не удалось получить ответ модели.");
       }
       if (!response.body) throw new Error("Браузер не поддерживает потоковый ответ.");
