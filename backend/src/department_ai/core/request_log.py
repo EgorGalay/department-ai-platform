@@ -49,4 +49,14 @@ class RequestLog:
                 "duration_ms": round((monotonic() - start) * 1000),
                 "failure": failure,
             }
+            state = scope.get("state", {})
+            if "chat_mode" in state:
+                first = state.get("first_text_at")
+                record.update(
+                    chat_mode=state["chat_mode"],
+                    outcome="error"
+                    if failure or status != 200
+                    else state.get("chat_outcome", "interrupted"),
+                    first_text_ms=round((first - start) * 1000) if first else None,
+                )
             logger.log(logging.ERROR if failure else logging.INFO, json.dumps(record))

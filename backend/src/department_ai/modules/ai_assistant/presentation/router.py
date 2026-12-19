@@ -2,11 +2,13 @@ import json
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from typing import Annotated
+from time import monotonic
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import Request as IncomingRequest
 from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, select
@@ -124,10 +126,13 @@ def delete_conversation(
 @router.post("/chat")
 def chat(
     payload: ChatRequest,
+    incoming: IncomingRequest,
     current_user: CurrentUser,
     session: DatabaseSession,
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> StreamingResponse:
+    answer_mode = "combined" if payload.allow_model_knowledge else "documents"
+    incoming.state.chat_mode = answer_mode
     membership = session.get(
         OrganizationMembership,
         (current_user.id, payload.organization_id),
@@ -267,7 +272,6 @@ def chat(
         method="POST",
     )
 
-    answer_mode = "combined" if payload.allow_model_knowledge else "documents"
 
     def stream_response() -> Iterator[str]:
         yield f"data: {json.dumps({'conversation_id': str(conversation_id)})}\n\n"
@@ -291,6 +295,8 @@ def chat(
                 sources=citations, answer_mode=answer_mode, created_at=datetime.now(UTC),
             ))
             session.commit()
+            incoming.state.first_text_at = monotonic()
+            incoming.state.chat_outcome = "ok" if sources else "no_match"
             yield f"data: {json.dumps({'token': answer}, ensure_ascii=False)}\n\n"
             completion = {
                 "conversation_id": str(conversation_id), "sources": citations,
@@ -312,6 +318,8 @@ def chat(
                     message = result.get("message", {})
                     token = message.get("content", "")
                     if token:
+                        if not answer_parts:
+                            incoming.state.first_text_at = monotonic()
                         answer_parts.append(token)
                         yield f"data: {json.dumps({'token': token}, ensure_ascii=False)}\n\n"
                     if result.get("done"):
@@ -319,18 +327,22 @@ def chat(
                         done_reason = result.get("done_reason", "")
                         break
         except HTTPError as error:
+            incoming.state.chat_outcome = "error"
             yield f"data: {json.dumps({'error': f'Ollama returned HTTP {error.code}'})}\n\n"
             return
         except (URLError, TimeoutError, json.JSONDecodeError):
+            incoming.state.chat_outcome = "error"
             yield f"data: {json.dumps({'error': 'Could not reach the Ollama server'})}\n\n"
             return
 
         if not completed:
+            incoming.state.chat_outcome = "error"
             error_data = {"error": "Поток модели прерван. Ответ может быть неполным."}
             yield f"data: {json.dumps(error_data, ensure_ascii=False)}\n\n"
             return
         answer = "".join(answer_parts).strip()
         if not answer:
+            incoming.state.chat_outcome = "error"
             yield f"data: {json.dumps({'error': 'Ollama returned an empty response'})}\n\n"
             return
 
@@ -350,6 +362,7 @@ def chat(
             )
         )
         session.commit()
+        incoming.state.chat_outcome = "limited" if done_reason == "length" else "ok"
         completion = {
             "conversation_id": str(conversation_id),
             "sources": citations,

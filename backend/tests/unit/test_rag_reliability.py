@@ -97,3 +97,45 @@ def test_replay_without_network(monkeypatch, tmp_path, capsys):
         evaluate.main()
         report = capsys.readouterr().out
         assert f"Hit@5: {hits}" in report and f"пустые выдачи: {empty}" in report
+
+
+@pytest.mark.parametrize(("ending", "expected"), [
+    (b'{"done":true,"done_reason":"length"}', "limited"),
+    (b'{"done":true}', "ok"),
+    (b"", "error"),
+])
+def test_chat_metrics(chat, monkeypatch, caplog, ending, expected):
+    from department_ai.core.chat_stats import summarize
+
+    caplog.set_level("INFO", logger="uvicorn.error.requests")
+    client, _ = chat
+    stream = io.BytesIO(b'{"message":{"content":"private"}}\n' + ending)
+    monkeypatch.setattr(router, "urlopen", Mock(return_value=stream))
+    response = client.post(
+        "/api/v1/ai/chat",
+        json={"organization_id": str(uuid4()), "message": "private", "allow_model_knowledge": True},
+    )
+    assert response.status_code == 200
+    lines = [r.message for r in caplog.records if r.name == "uvicorn.error.requests"]
+    assert "private" not in str(lines)
+    stats = summarize(["noise", "INFO: " + lines[0]])["combined"]
+    assert stats["outcomes"] == {expected: 1}
+    if expected == "error":
+        assert stats["duration_ms"] is None
+    else:
+        assert 0 <= stats["first_text_ms"]["p50"] <= stats["duration_ms"]["p95"]
+
+
+def test_latency_excludes_missing_documents_and_errors():
+    from department_ai.core.chat_stats import summarize
+
+    rows = [
+        json.dumps(dict(chat_mode="documents", duration_ms=i, outcome="ok"))
+        for i in range(20, 0, -1)
+    ]
+    rows.append('{"chat_mode":"documents","duration_ms":999,"outcome":"no_match"}')
+    rows.append('{"chat_mode":"documents","duration_ms":999,"outcome":"error"}')
+    stats = summarize(rows)
+    assert stats["documents"]["duration_ms"] == {"p50": 10, "p95": 19}
+    assert stats["documents"]["requests"] == 22
+    assert stats["combined"]["requests"] == 0
