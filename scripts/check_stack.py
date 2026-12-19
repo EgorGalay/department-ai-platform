@@ -1,5 +1,7 @@
 """Run from the backend virtual environment. Uses disposable local services."""
 
+import argparse
+import csv
 import json
 import os
 import secrets
@@ -89,7 +91,42 @@ def start(stack):
     subprocess.run([sys.executable, "-m", "alembic", "upgrade", "head"], check=True)
 
 
-def check():
+def evaluate_lectures(root, report, org, upload):
+    from pydantic import TypeAdapter
+
+    from department_ai.modules.knowledge import audit, evaluate
+
+    questions = Path("../docs/development/rag-evaluation.csv")
+    with questions.open(encoding="utf-8-sig") as source:
+        subjects = sorted({row["subject"] for row in csv.DictReader(source)})
+    for subject in subjects:
+        folder = (root / subject).resolve()
+        if folder.parent != root or not folder.is_dir():
+            raise ValueError(f"Missing subject folder: {subject}")
+        files = sorted(
+            path
+            for path in folder.iterdir()
+            if path.suffix.lower() in {".doc", ".docx", ".pdf"}
+            and path.is_file()
+            and not path.name.startswith("~$")
+            and not path.is_symlink()
+        )
+        if not files:
+            raise ValueError(f"No lectures: {subject}")
+        for index, path in enumerate(files, 1):
+            print(f"{subject}: {index}/{len(files)}", flush=True)
+            upload(path.name, subject, path.read_bytes())
+    assert audit.main() == 0
+    with questions.open(encoding="utf-8-sig") as source:
+        cases = evaluate.collect(org, source)
+    with report.open("xb") as output:
+        output.write(TypeAdapter(list[evaluate.Case]).dump_json(cases, indent=2))
+    print(f"Saved {len(cases)} cases")
+
+
+def check(lectures=None, report=None):
+    from fastapi.testclient import TestClient
+
     from department_ai.bootstrap import create_app
     from department_ai.infrastructure.database.session import SessionLocal
     from department_ai.modules.document_ai.infrastructure.raw_text_docx_builder import (
@@ -102,7 +139,6 @@ def check():
     )
     from department_ai.modules.identity.infrastructure.security import hash_password
     from department_ai.modules.knowledge import audit
-    from fastapi.testclient import TestClient
 
     password = secrets.token_hex(18)
     with SessionLocal.begin() as db:
@@ -131,10 +167,18 @@ def check():
             data = {"subject": subject}
             if previous:
                 data["replace_id"] = previous
-            doc = RawTextDocxBuilder().build(text=body, title=subject)
+            doc = (
+                body
+                if isinstance(body, bytes)
+                else RawTextDocxBuilder().build(text=body, title=subject)
+            )
             result = client.post(url, files={"file": (name, doc)}, data=data)
             result.raise_for_status()
             return result.json()["id"]
+
+        if lectures:
+            evaluate_lectures(lectures, report, org.id, upload)
+            return
 
         text = (
             "Вектор — это направленный отрезок, характеризуемый длиной и направлением."
@@ -185,7 +229,18 @@ def check():
 if __name__ == "__main__":
     if not __debug__:
         raise SystemExit("Run without -O")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--lectures", type=Path)
+    parser.add_argument("--report", type=Path)
+    args = parser.parse_args()
+    if bool(args.lectures) != bool(args.report):
+        parser.error("Use --lectures and --report together")
+    if args.lectures:
+        args.lectures = args.lectures.resolve(strict=True)
+        args.report = args.report.resolve()
+        if args.report.exists() or not args.report.parent.is_dir():
+            parser.error("Choose a new report path in an existing directory")
     os.chdir(Path(__file__).resolve().parents[1] / "backend")
     with ExitStack() as resources:
         start(resources)
-        check()
+        check(args.lectures, args.report)

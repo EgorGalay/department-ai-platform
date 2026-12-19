@@ -83,6 +83,7 @@ class KnowledgeService:
                 "$word=New-Object -ComObject Word.Application; "
                 "$word.Visible=$false; $doc=$null; "
                 "try { "
+                "$word.AutomationSecurity=3; "
                 f"$doc=$word.Documents.Open('{escaped_path}', $false, $true); "
                 "$text=$doc.Content.Text; "
                 "[Console]::Out.Write([Convert]::ToBase64String("

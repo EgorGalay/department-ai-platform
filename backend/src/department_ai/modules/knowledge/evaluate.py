@@ -4,6 +4,7 @@ import argparse
 import csv
 import sys
 from pathlib import Path
+from typing import TextIO
 from uuid import UUID
 
 from pydantic import BaseModel, Field, TypeAdapter
@@ -31,7 +32,7 @@ class Case(BaseModel):
         )
 
 
-def collect(organization: UUID) -> list[Case]:
+def collect(organization: UUID, source: TextIO | None = None) -> list[Case]:
     from department_ai.core.config.settings import get_settings
     from department_ai.modules.knowledge.infrastructure.service import KnowledgeService
 
@@ -40,7 +41,7 @@ def collect(organization: UUID) -> list[Case]:
         raise ValueError("Сбор векторных результатов недоступен в автономном режиме")
     service = KnowledgeService(settings)
     cases = []
-    for row in csv.DictReader(sys.stdin):
+    for row in csv.DictReader(source if source is not None else sys.stdin):
         points = service.search(organization, row["question"], row["subject"])
         hits = []
         for point in points:
