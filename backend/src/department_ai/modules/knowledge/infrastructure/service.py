@@ -14,8 +14,12 @@ from urllib.request import Request, urlopen
 from xml.etree import ElementTree
 from zipfile import BadZipFile, ZipFile
 
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
 from department_ai.core.config.settings import Settings
 from department_ai.infrastructure.file_storage.pdf_text import read_pdf
+from department_ai.modules.knowledge.infrastructure.models import KnowledgeDocument
 
 COLLECTION = "department_knowledge"
 CHUNK_SIZE = 1200
@@ -23,7 +27,8 @@ CHUNK_OVERLAP = 160
 
 
 class KnowledgeService:
-    def __init__(self, settings: Settings) -> None:
+    def __init__(self, settings: Settings, session: Session | None = None) -> None:
+        self.session = session
         self.settings = settings
         self.qdrant_url = settings.qdrant_url.rstrip("/")
 
@@ -223,9 +228,23 @@ class KnowledgeService:
     ) -> list[dict[str, object]]:
         self.ensure_collection()
 
-        conditions = [{"key": "organization_id", "match": {"value": str(organization_id)}}]
+        conditions: list[dict[str, Any]] = [
+            {"key": "organization_id", "match": {"value": str(organization_id)}}
+        ]
         if document_id:
+            # The workshop checks the selected document and membership before retrieval.
             conditions.append({"key": "document_id", "match": {"value": str(document_id)}})
+        elif self.session is not None:
+            # PostgreSQL is authoritative even during a partial Qdrant upload.
+            query = select(KnowledgeDocument.id).where(
+                KnowledgeDocument.organization_id == organization_id
+            )
+            if subject:
+                query = query.where(KnowledgeDocument.subject == subject)
+            ids = [str(item) for item in self.session.scalars(query)]
+            if not ids:
+                return []
+            conditions.append({"key": "document_id", "match": {"any": ids}})
         if subject:
             conditions.append({"key": "subject", "match": {"value": subject}})
         payload = json.dumps(

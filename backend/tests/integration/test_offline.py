@@ -153,3 +153,70 @@ def test_chat_stats_are_recent_and_scoped(local, monkeypatch):
     assert "private" not in response.text
     monkeypatch.setattr(chat_stats, "monotonic", lambda: 3701)
     assert local.get(url).json()["documents"]["requests"] == 0
+
+
+def test_partial_replacement_and_cleanup_failure(local, monkeypatch):
+    from department_ai.modules.knowledge.infrastructure.service import KnowledgeService
+
+    settings = local.app.dependency_overrides[get_settings]()
+    online = settings.model_copy(update={"offline_mode": False})
+    local.app.dependency_overrides[get_settings] = lambda: online
+    written, removed, allowed = [], [], []
+
+    def request(self, url, data=None, method=None):
+        if method == "PUT":
+            written.append(json.loads(data)["points"][0]["payload"]["document_id"])
+            if len(written) == 4:
+                raise TimeoutError()
+        elif "/points/delete" in url:
+            removed.append(json.loads(data)["filter"]["must"][1]["match"]["value"])
+            raise TimeoutError()
+        elif "/points/query" in url:
+            allowed.append(json.loads(data)["filter"]["must"][1]["match"]["any"])
+            return {"result": {"points": []}}
+        return {}
+
+    monkeypatch.setattr(KnowledgeService, "_request", request)
+    monkeypatch.setattr(KnowledgeService, "embed", lambda self, texts: [[1.0]] * len(texts))
+    monkeypatch.setattr(KnowledgeService, "split_text", lambda self, text: [TEXT] * 33)
+    first = upload(local, "first.docx", TEXT, "AG")
+    content = RawTextDocxBuilder().build(text=TEXT, title="test")
+    failed = local.post(
+        URL, files={"file": ("bad.docx", content)}, data={"subject": "AG", "replace_id": first}
+    )
+    assert failed.status_code == 503
+    assert removed == [written[2]]
+    assert [row["id"] for row in local.get(URL).json()] == [first]
+    second = upload(local, "second.docx", TEXT, "AG", first)
+    assert removed == [written[2], first]
+    assert [row["id"] for row in local.get(URL).json()] == [second]
+    for session in local.app.dependency_overrides[get_db_session]():
+        service = knowledge_service(online, session)
+        service.search(ORG, "query", "AG")
+        service.search(OTHER, "query")
+        service.search(ORG, "query", "different")
+    assert allowed == [[second]]
+
+
+def test_commit_failure_preserves_previous_vectors(local, monkeypatch):
+    from unittest.mock import Mock
+
+    from department_ai.modules.knowledge.infrastructure.service import KnowledgeService
+
+    first = upload(local, "first.docx", TEXT, "AG")
+    settings = local.app.dependency_overrides[get_settings]()
+    online = settings.model_copy(update={"offline_mode": False})
+    local.app.dependency_overrides[get_settings] = lambda: online
+    cleanup = Mock()
+    index = Mock()
+    monkeypatch.setattr(KnowledgeService, "index_document", index)
+    monkeypatch.setattr(KnowledgeService, "delete_document", cleanup)
+    monkeypatch.setattr(Session, "commit", Mock(side_effect=OSError()))
+    content = RawTextDocxBuilder().build(text=TEXT, title="test")
+    failed = local.post(
+        URL, files={"file": ("new.docx", content)}, data={"subject": "AG", "replace_id": first}
+    )
+    assert failed.status_code == 503
+    index.assert_called_once()
+    cleanup.assert_not_called()
+    assert [row["id"] for row in local.get(URL).json()] == [first]

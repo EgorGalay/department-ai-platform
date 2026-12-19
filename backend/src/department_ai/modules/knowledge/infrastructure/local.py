@@ -34,7 +34,7 @@ STOP_WORDS = {
 def knowledge_service(settings: Settings, session: Session) -> KnowledgeService:
     if settings.offline_mode:
         return LocalKnowledgeService(settings, session)
-    return KnowledgeService(settings)
+    return KnowledgeService(settings, session)
 
 
 class LocalKnowledgeService(KnowledgeService):

@@ -1,3 +1,4 @@
+import logging
 from datetime import datetime
 from typing import Annotated
 from uuid import UUID
@@ -14,8 +15,21 @@ from department_ai.modules.identity.presentation.dependencies import (
     CurrentUser,
     DatabaseSession,
 )
-from department_ai.modules.knowledge.infrastructure.models import KnowledgeDocument
 from department_ai.modules.knowledge.infrastructure.local import knowledge_service
+from department_ai.modules.knowledge.infrastructure.models import KnowledgeDocument
+from department_ai.modules.knowledge.infrastructure.service import KnowledgeService
+
+logger = logging.getLogger("uvicorn.error.knowledge")
+
+
+def _cleanup_vectors(service: KnowledgeService, organization_id: UUID, document_id: UUID) -> None:
+    try:
+        service.delete_document(organization_id, document_id)
+    except Exception as error:
+        logger.warning(
+            "Vector cleanup failed for document %s (%s)", document_id, type(error).__name__
+        )
+
 
 router = APIRouter(prefix="/knowledge", tags=["Knowledge Base"])
 
@@ -95,11 +109,20 @@ def upload_document(
         )
         session.add(document)
         session.flush()
-        service.index_document(document.id, organization_id, filename, subject, chunks)
+        try:
+            service.index_document(document.id, organization_id, filename, subject, chunks)
+        except Exception:
+            if not settings.offline_mode:
+                _cleanup_vectors(service, organization_id, document.id)
+            raise
         if previous is not None:
-            service.delete_document(organization_id, previous.id)
+            if settings.offline_mode:
+                service.delete_document(organization_id, previous.id)
             session.delete(previous)
+        # Do not purge either version on an ambiguous commit failure.
         session.commit()
+        if previous is not None and not settings.offline_mode:
+            _cleanup_vectors(service, organization_id, previous.id)
         return document
     except (ValueError, RuntimeError) as error:
         session.rollback()
