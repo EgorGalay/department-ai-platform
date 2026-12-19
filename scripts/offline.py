@@ -45,7 +45,7 @@ def main() -> None:
         )
     if admin is None:
         create_admin()
-    uvicorn.run("department_ai.main:app", host="127.0.0.1", port=8000)
+    uvicorn.run("department_ai.main:app", host="127.0.0.1", port=8000, access_log=False)
 
 
 if __name__ == "__main__":

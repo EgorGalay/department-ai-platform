@@ -312,6 +312,7 @@ export default function HomePage() {
       { role: "assistant", content: "", answer_mode: allowModelKnowledge ? "combined" : "documents" },
     ]);
     setIsSending(true);
+    let requestHint = "";
 
     try {
       const response = await fetch(`${API_BASE_URL}/api/v1/ai/chat`, {
@@ -328,8 +329,10 @@ export default function HomePage() {
           message,
         }),
       });
+      const requestId = response.headers.get("X-Request-ID");
+      if (requestId) requestHint = " ID: " + requestId;
       if (!response.ok) {
-        const result = await response.json();
+        const result = await response.json().catch(() => ({}));
         if (response.status === 503) {
           setMessages((current) => current.slice(0, -2));
           setDraft((current) => current || message);
@@ -348,7 +351,7 @@ export default function HomePage() {
         if (!dataLine) return;
         const data = JSON.parse(dataLine.slice(5).trim());
         if (data.error) throw new Error(data.error);
-        if (data.warning) setChatError(data.warning);
+        if (data.warning) setChatError(data.warning + requestHint);
         if (data.token) {
           answer += data.token;
           setMessages((current) => {
@@ -383,7 +386,7 @@ export default function HomePage() {
       }
       if (buffer.trim()) handleEvent(buffer);
     } catch (requestError) {
-      setChatError(requestError.message || "Не удалось связаться с backend.");
+      setChatError((requestError.message || "Не удалось связаться с backend.") + requestHint);
     } finally {
       setIsSending(false);
     }
