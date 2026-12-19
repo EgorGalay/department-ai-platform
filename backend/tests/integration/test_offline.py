@@ -197,6 +197,35 @@ def test_partial_replacement_and_cleanup_failure(local, monkeypatch):
         service.search(ORG, "query", "different")
     assert allowed == [[second]]
 
+    from uuid import UUID
+
+    from department_ai.modules.knowledge.infrastructure import cleanup
+    from department_ai.modules.knowledge.infrastructure.models import VectorCleanup
+
+    # Simulate a stale task after restoring the database.
+    for session in local.app.dependency_overrides[get_db_session]():
+        session.add(VectorCleanup(organization_id=ORG, document_id=UUID(second)))
+        session.commit()
+        assert cleanup.process_one(session, service)
+        assert not cleanup.process_one(session, service)
+    assert removed == [written[2], first]
+
+    # Restart with a fresh session and a recovered vector store.
+    monkeypatch.setattr(cleanup, "time", lambda: 10**10)
+    retried = []
+
+    def recovered(self, organization_id, document_id):
+        assert organization_id == ORG
+        retried.append(str(document_id))
+
+    monkeypatch.setattr(KnowledgeService, "delete_document", recovered)
+    for session in local.app.dependency_overrides[get_db_session]():
+        service = knowledge_service(online, session)
+        assert cleanup.process_one(session, service)
+        assert cleanup.process_one(session, service)
+        assert not cleanup.process_one(session, service)
+    assert sorted(retried) == sorted([written[2], first])
+
 
 def test_commit_failure_preserves_previous_vectors(local, monkeypatch):
     from unittest.mock import Mock

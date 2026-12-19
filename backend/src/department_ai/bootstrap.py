@@ -5,11 +5,17 @@ from department_ai.api.v1.router import api_router
 from department_ai.core.chat_stats import RecentChats
 from department_ai.core.config.settings import Settings, get_settings
 from department_ai.core.request_log import RequestLog
+from department_ai.modules.knowledge.infrastructure.cleanup import cleanup_lifespan
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     app_settings = settings or get_settings()
-    app = FastAPI(title=app_settings.app_name, version=app_settings.app_version)
+    production = app_settings.environment.lower() == "production"
+    app = FastAPI(
+        title=app_settings.app_name,
+        version=app_settings.app_version,
+        lifespan=cleanup_lifespan if production else None,
+    )
 
     app.state.chats = RecentChats()
     app.add_middleware(RequestLog, chats=app.state.chats)

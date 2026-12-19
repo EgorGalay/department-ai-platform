@@ -166,8 +166,25 @@ def test_admin_boundaries(client):
 def test_migration_round_trip(database):
     cfg = Config("alembic.ini")
     command.downgrade(cfg, "0008_answer_mode")
+    assert not inspect(database).has_table("vector_cleanup")
     assert not inspect(database).has_table("organization_invitations")
     command.upgrade(cfg, "head")
+    assert inspect(database).has_table("vector_cleanup")
     assert inspect(database).has_table("organization_invitations")
     with Session(database) as db:
         assert db.get(OrganizationMembership, (ADMIN, ORG)).role == "admin"
+
+
+def test_cleanup_worker_runs_only_in_production(monkeypatch):
+    from threading import Event
+
+    from department_ai.modules.knowledge.infrastructure import cleanup
+
+    called = Event()
+    monkeypatch.setattr(cleanup, "_process_next", called.set)
+    settings = get_settings().model_copy(update={"environment": "development"})
+    with TestClient(create_app(settings)):
+        assert not called.is_set()
+    settings = settings.model_copy(update={"environment": "production"})
+    with TestClient(create_app(settings)):
+        assert called.wait(3)
