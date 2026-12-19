@@ -1,6 +1,7 @@
 from typing import Annotated
+from uuid import UUID
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, Request, Response
 
 from department_ai.core.config.settings import Settings, get_settings
 from department_ai.modules.administration.infrastructure.diagnostics import Check, diagnostics
@@ -15,3 +16,9 @@ def check_services(
 ) -> list[Check]:
     response.headers["Cache-Control"] = "no-store"
     return diagnostics(settings)
+
+
+@router.get("/{organization_id}/chat-stats", dependencies=[Depends(require_organization_admin)])
+def chat_stats(organization_id: UUID, request: Request, response: Response) -> dict:
+    response.headers["Cache-Control"] = "no-store"
+    return request.app.state.chats.report(organization_id)

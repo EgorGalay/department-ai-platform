@@ -195,6 +195,7 @@ def test_student_workflow(workspace, tmp_path):
         assert not page.locator(".chat-message").count()
         section("Организация")
         assert not page.locator(".invite-form").count()
+        assert not page.locator('[aria-label="Статистика чата"]').count()
         org.select_option(label="Кафедра")
         section("База знаний")
         playwright.expect(page.locator(".document-list")).to_contain_text(doc.name)
@@ -205,6 +206,10 @@ def test_student_workflow(workspace, tmp_path):
         page.locator(".word-review").wait_for()
         mobile("documents")
         section("Организация")
+        button("Обновить статистику")
+        panel = page.locator('[aria-label="Статистика чата"]')
+        playwright.expect(panel).to_contain_text("Запросов: 1 · Успешно: 1")
+        playwright.expect(panel).to_contain_text("Запросов: 0")
         student = "student@example.org"
         page.locator(".invite-form input").fill(student)
         button("Создать приглашение")

@@ -2,6 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from department_ai.api.v1.router import api_router
+from department_ai.core.chat_stats import RecentChats
 from department_ai.core.config.settings import Settings, get_settings
 from department_ai.core.request_log import RequestLog
 
@@ -10,7 +11,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app_settings = settings or get_settings()
     app = FastAPI(title=app_settings.app_name, version=app_settings.app_version)
 
-    app.add_middleware(RequestLog)
+    app.state.chats = RecentChats()
+    app.add_middleware(RequestLog, chats=app.state.chats)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=app_settings.cors_origins,

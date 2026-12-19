@@ -7,11 +7,14 @@ from starlette.datastructures import MutableHeaders
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from department_ai.core.chat_stats import RecentChats
+
 logger = logging.getLogger("uvicorn.error.requests")
 
 
 class RequestLog:
-    def __init__(self, app: ASGIApp):
+    def __init__(self, app: ASGIApp, chats: RecentChats | None = None):
+        self.chats = chats
         self.app = app
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
@@ -59,4 +62,6 @@ class RequestLog:
                     else state.get("chat_outcome", "interrupted"),
                     first_text_ms=round((first - start) * 1000) if first else None,
                 )
+                if self.chats and "chat_org" in state:
+                    self.chats.add(state["chat_org"], record)
             logger.log(logging.ERROR if failure else logging.INFO, json.dumps(record))

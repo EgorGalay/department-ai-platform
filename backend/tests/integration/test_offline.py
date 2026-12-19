@@ -135,3 +135,21 @@ def test_local_search_scoping_and_rollback():
         assert len(service.search(ORG, "ВЕКТОР")) == 1
         db.rollback()
         assert service.search(ORG, "вектор") == []
+
+
+def test_chat_stats_are_recent_and_scoped(local, monkeypatch):
+    from department_ai.core import chat_stats
+
+    monkeypatch.setattr(chat_stats, "monotonic", lambda: 100)
+    ask(local, "private")
+    url = f"/api/v1/administration/{ORG}/chat-stats"
+    assert local.get(f"/api/v1/administration/{OTHER}/chat-stats").status_code == 403
+    local.app.state.chats.add(
+        OTHER, {"chat_mode": "documents", "outcome": "ok", "duration_ms": 42}
+    )
+    response = local.get(url)
+    assert response.headers["cache-control"] == "no-store"
+    assert response.json()["documents"]["outcomes"] == {"no_match": 1}
+    assert "private" not in response.text
+    monkeypatch.setattr(chat_stats, "monotonic", lambda: 3701)
+    assert local.get(url).json()["documents"]["requests"] == 0

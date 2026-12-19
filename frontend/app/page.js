@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import MessageBody from "./components/MessageBody";
 import WordReview from "./components/WordReview";
 import Members from "./components/Members";
+import ChatStats from "./components/ChatStats";
 import Diagnostics from "./components/Diagnostics";
 import { isLecture, lectureSubject, uploadWithRetry } from "./lectureUpload.mjs";
 import Workshop from "./components/Workshop";
@@ -642,6 +643,10 @@ export default function HomePage() {
             <p className="empty-state">Пока нет членства в организациях.</p>
           )}
           </div>
+          {activeSection === "organization" && adminMembership && (
+            <ChatStats key={activeOrganizationId} organization={activeOrganizationId}
+              api={API_BASE_URL} tokenKey={TOKEN_KEY} />
+          )}
           {activeSection === "organization" && !profile.offline_mode && adminMembership && (
             <Diagnostics membership={adminMembership} api={API_BASE_URL} tokenKey={TOKEN_KEY} />
           )}

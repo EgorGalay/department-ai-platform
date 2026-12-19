@@ -142,6 +142,7 @@ def chat(
             status_code=status.HTTP_403_FORBIDDEN, detail="Organization access required"
         )
 
+    incoming.state.chat_org = payload.organization_id
     conversation = None
     history: list[dict[str, str]] = []
     if payload.conversation_id is not None:
