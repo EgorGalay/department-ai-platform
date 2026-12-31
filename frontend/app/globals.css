@@ -671,7 +671,7 @@ button:disabled { cursor: not-allowed; opacity: .55; }
  .workspace-badge { display: none; }
  .workspace-shell .footer { margin-left: 200px; }
 }
-@media (max-width: 640px) {
+@media (max-width: 1024px) {
  .workspace-shell { width: calc(100% - 24px); padding-top: 14px; }
  .workspace-shell .local-label { display: none; }
  .workspace-shell .topbar { margin-bottom: 10px; }
@@ -750,7 +750,7 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .citations details { padding: 6px 0; border: 0; }
 .chat-form textarea { min-width: 0; }
 .chat-form .primary-button { min-height: 45px; }
-@media (max-width: 640px) {
+@media (max-width: 1024px) {
   .workspace-shell .topbar { flex-direction: row; align-items: center; padding-bottom: 10px; }
   .workspace-shell .brand { font-size: 14px; gap: 8px; }
   .workspace-shell .brand-mark { width: 32px; height: 32px; }

@@ -176,10 +176,14 @@ def test_student_workflow(workspace, tmp_path):
         playwright.expect(page.locator(".source-excerpt").first).to_contain_text(TEXT)
         page.locator(".message-sources summary").first.click()
         mobile("chat")
-        page.set_viewport_size({"width": 512, "height": 640})
-        assert page.locator(".chat-messages").evaluate(
-            "el => getComputedStyle(el).maxHeight === 'none'"
-        )
+        for width in (512, 1024):
+            page.set_viewport_size({"width": width, "height": 640})
+            assert page.locator(".workspace-sidebar").evaluate(
+                "el => getComputedStyle(el).position === 'static'"
+            )
+            assert page.locator(".chat-messages").evaluate(
+                "el => getComputedStyle(el).maxHeight === 'none'"
+            )
         page.reload()
         page.locator("#saved-conversations").select_option(index=1)
         page.locator(".message-sources summary").first.wait_for()
