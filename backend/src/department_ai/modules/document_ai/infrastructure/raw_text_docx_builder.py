@@ -226,7 +226,6 @@ class RawTextDocxBuilder:
         run = ElementTree.SubElement(field, f"{WORD}r")
         ElementTree.SubElement(run, f"{WORD}t").text = "1"
         settings = ElementTree.Element(f"{WORD}settings")
-        ElementTree.SubElement(settings, f"{WORD}updateFields", {f"{WORD}val": "true"})
 
         styles = ElementTree.Element(f"{WORD}styles")
         normal = ElementTree.SubElement(

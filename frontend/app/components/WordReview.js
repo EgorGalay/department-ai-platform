@@ -12,6 +12,7 @@ export default function WordReview({ review }) {
       <p>Заголовков найдено {headings}, разделов Word — {layout.sections},
         ручных разрывов страниц — {layout.page_breaks}.</p>
       {missing.length > 0 && <p>Не найдены названия разделов — {missing.map((key) => sections[key]).join(", ")}.</p>}
+      {layout.cover?.length > 0 && <p>Будет восстановлен шрифт титульного листа платформы.</p>}
       {layout.body_found ? (
         <>
           <p>Проверено обычных абзацев — {layout.checked}. При оформлении изменится {layout.candidates.length}.</p>

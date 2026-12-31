@@ -40,6 +40,7 @@ class LayoutReport:
     mixed: list[int]
     page_breaks: int
     sections: int
+    cover: list[int]
 
 
 def _value(node: Element, tag: str) -> str | None:
@@ -139,6 +140,17 @@ def inspect_layout(
                 mixed.append(i + 1)
             elif TARGET not in found:
                 candidates.append(i + 1)
+    cover = []
+    if (
+        len(titles) > 18 and titles[1] == "белорусский государственный университет"
+        and titles[3] == "кафедра интеллектуальных систем"
+        and titles[7] == "дипломная работа" and titles[10] == "допущена к защите"
+        and titles[15].startswith("минск,") and titles[18] == "содержание"
+    ):
+        for index, paragraph in enumerate(paragraphs[:18]):
+            target = (TARGET[0], "32" if index == 6 else "28")
+            if any(_font(run, fonts[""]) != target for run in text_runs(paragraph)):
+                cover.append(index + 1)
     breaks = sum(b.get(W + "type") == "page" for b in document.iter(W + "br"))
     return LayoutReport(
         start is not None,
@@ -147,4 +159,5 @@ def inspect_layout(
         mixed,
         breaks,
         len(list(document.iter(W + "sectPr"))),
+        cover,
     )

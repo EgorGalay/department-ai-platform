@@ -83,3 +83,18 @@ def test_pdf_import_and_index(monkeypatch):
         invalid = client.post(url, files={"file": ("scan.pdf", pdf())}, data={"subject": "АГ"})
         assert invalid.status_code == 422
         index.assert_called_once()
+
+
+def test_pdf_body_keeps_numbers_and_removes_recognized_generated_pages():
+    from department_ai.modules.document_ai.infrastructure.pdf_body import thesis_body
+
+    cover = (
+        "Белорусский государственный университет\nКафедра интеллектуальных систем\n"
+        "Научный руководитель\nДопущена к защите\nМинск, 2026"
+    )
+    contents = "2\nСодержание\nОбновите оглавление в Word: Ctrl+A, F9."
+    body = "3\nВведение\n47\nМаяк\f4\nЗаключение\n83"
+    assert thesis_body(f"{cover}\f{contents}\f{body}") == "Введение\n47\nМаяк\n\nЗаключение\n83"
+    assert (
+        thesis_body("Титул\f2\nСодержание\f3\nВведение") == "Титул\n\n2\nСодержание\n\n3\nВведение"
+    )

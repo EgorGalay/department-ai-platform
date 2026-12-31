@@ -99,3 +99,41 @@ def test_inspection_endpoint_is_private_and_returns_counts():
         assert review["layout"]["candidates"] == [4]
         assert "Исправить шрифт" not in response.text
         assert client.post(url, files={"file": ("bad.docx", b"bad")}).status_code == 422
+
+
+def test_platform_cover_and_headings_repaired_without_changing_breaks():
+    from xml.etree import ElementTree
+
+    from department_ai.modules.document_ai.infrastructure.raw_text_docx_builder import (
+        RawTextDocxBuilder,
+    )
+
+    formatter = DocxFormatter()
+    raw = RawTextDocxBuilder().build("Введение\nТекст.\nПРИЛОЖЕНИЕ А\nПример.", "Тема")
+    generated = formatter.format(raw, preserve_layout=False)
+    assert generated.headings_detected == 2
+    data = BytesIO()
+    with ZipFile(BytesIO(generated.content)) as source, ZipFile(data, "w") as target:
+        for name in source.namelist():
+            content = source.read(name)
+            if name == "word/document.xml":
+                root = ElementTree.fromstring(content)
+                for run in root.iter(WORD + "r"):
+                    props = run.find(WORD + "rPr")
+                    if props is None:
+                        props = ElementTree.SubElement(run, WORD + "rPr")
+                    DocxFormatter._get_or_add(props, WORD + "sz").set(WORD + "val", "40")
+                content = ElementTree.tostring(root)
+            if name == "word/settings.xml":
+                assert b"updateFields" not in content
+            target.writestr(name, content)
+    review = formatter.format(data.getvalue(), inspect_only=True)
+    assert review.layout.cover and review.content == data.getvalue()
+    fixed = formatter.format(data.getvalue())
+    again = formatter.format(fixed.content, inspect_only=True)
+    assert not again.layout.cover and again.layout.page_breaks == review.layout.page_breaks
+    with ZipFile(BytesIO(fixed.content)) as archive:
+        root = ElementTree.fromstring(archive.read("word/document.xml"))
+        for heading in ("Введение", "Содержание", "ПРИЛОЖЕНИЕ А"):
+            run = next(r for r in root.iter(WORD + "r") if r.findtext(WORD + "t") == heading)
+            assert run.find(WORD + "rPr/" + WORD + "sz").get(WORD + "val") == "28"

@@ -31,7 +31,7 @@ class DocxFormatter:
     _heading_one = re.compile(
         r"^(введение|заключение|список использованных источников|"
         r"список используемых источников|список литературы|литература|"
-        r"реферат|рэферат|abstract|приложени[ея])$",
+        r"реферат|рэферат|abstract|приложени[ея](?: [а-яёa-z0-9])?)$",
         re.IGNORECASE,
     )
     _chapter_heading = re.compile(
@@ -86,12 +86,24 @@ class DocxFormatter:
                     headings,
                     required["references"],
                 )
-                if inspect_only or not layout.candidates:
+                if inspect_only or not (layout.candidates or layout.cover):
                     return FormattingResult(content, 0, headings_detected, missing, layout)
                 for number in layout.candidates:
                     for run in text_runs(paragraphs[number - 1]):
                         self._set_run_font(run, bold=False)
-                paragraphs_processed = len(layout.candidates)
+                if layout.cover:
+                    for index, paragraph in enumerate(paragraphs):
+                        if index > 18 and not headings[index]:
+                            continue
+                        props = paragraph.find(f"{WORD}pPr/{WORD}rPr")
+                        if props is not None:
+                            self._set_font_properties(props, False)
+                        for run in paragraph.findall(f"{WORD}r"):
+                            self._set_run_font(run, bold=False)
+                            if index == 6:
+                                for size in ("sz", "szCs"):
+                                    run.find(f"{WORD}rPr/{WORD}{size}").set(f"{WORD}val", "32")
+                paragraphs_processed = len(layout.candidates) + len(layout.cover)
             else:
                 paragraphs_processed, headings_detected = self._format_document(document, styles)
             output = BytesIO()

@@ -11,7 +11,7 @@ class InvalidPDF(ValueError):
     """A user-facing error raised by the PDF extractor."""
 
 
-def read_pdf(content: bytes) -> str:
+def read_pdf(content: bytes, *, separate_pages: bool = False) -> str:
     if b"%PDF-" not in content[:1024]:
         raise ValueError("Файл не содержит заголовка PDF")
     try:
@@ -29,7 +29,8 @@ def read_pdf(content: bytes) -> str:
         raise ValueError(result.stdout.decode("utf-8"))
     if result.returncode:
         raise ValueError("Не удалось прочитать PDF. Проверьте файл или разделите его.")
-    return result.stdout.decode("utf-8")
+    text = result.stdout.decode("utf-8")
+    return text if separate_pages else text.replace("\f", "\n\n")
 
 
 def _extract(content: bytes) -> str:
@@ -52,7 +53,7 @@ def _extract(content: bytes) -> str:
         pages.append(text)
     if not pages:
         raise InvalidPDF("В PDF нет текста. Для сканов сначала выполните распознавание (OCR).")
-    return "\n\n".join(pages)
+    return "\f".join(pages)
 
 
 if __name__ == "__main__":

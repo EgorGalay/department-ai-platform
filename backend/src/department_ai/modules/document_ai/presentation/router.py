@@ -13,6 +13,7 @@ from department_ai.modules.document_ai.infrastructure.docx_formatter import (
     DocxFormatter,
     FormattingResult,
 )
+from department_ai.modules.document_ai.infrastructure.pdf_body import thesis_body
 from department_ai.modules.document_ai.infrastructure.raw_text_docx_builder import (
     RawTextDocxBuilder,
 )
@@ -104,7 +105,7 @@ def format_raw_text(
             raise HTTPException(status_code=413, detail=f"Файл превышает {limit // 1024**2} МБ")
         try:
             if pdf:
-                raw_text = read_pdf(content)
+                raw_text = thesis_body(read_pdf(content, separate_pages=True))
             else:
                 try:
                     raw_text = content.decode("utf-8-sig")
