@@ -1,3 +1,4 @@
+import { comparePassages } from "../comparison.mjs";
 import { useState } from "react";
 
 export default function Workshop({ documents, organizationId, api, tokenKey }) {
@@ -96,6 +97,8 @@ export default function Workshop({ documents, organizationId, api, tokenKey }) {
         </div>
       )}
       {result && compare && (
+        <>
+        <p role="status"><strong>Сравнение цитат. </strong>{comparePassages(result)}</p>
         <div className="workshop-columns">
           {result.map((items, column) => (
             <div key={column}>
@@ -110,6 +113,7 @@ export default function Workshop({ documents, organizationId, api, tokenKey }) {
             </div>
           ))}
         </div>
+        </>
       )}
     </section>
   );

@@ -2,7 +2,7 @@ import re
 from dataclasses import dataclass
 
 DEFINITION = re.compile(
-    r"^([А-ЯЁA-Z][\w -]{2,65}?)\s+(?:[—–-]\s+|(?:называется|называют|это)\s+)(.{12,})$"
+    r"^([А-ЯЁA-Z][\w «»-]{2,65}?)\s+(?:[—–-]\s+|(?:называется|называют|обозначает|это)\s+)(.{12,})$"
 )
 
 
@@ -23,6 +23,8 @@ def build_cards(excerpts: list[tuple[int, str]]) -> list[Card]:
                 continue
             match = DEFINITION.match(sentence)
             if not match or match[1].casefold() in seen:
+                continue
+            if re.match(r"^(его|ее|её|их|он|она|оно|они|это|эти|в этой|в этом)\b", sentence, re.I):
                 continue
             seen.add(match[1].casefold())
             cards.append(

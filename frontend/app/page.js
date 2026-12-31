@@ -411,6 +411,12 @@ export default function HomePage() {
       setDocumentError("Для переиндексации выберите ровно один файл.");
       return;
     }
+    if (files.some((file) => !lectureSubject(file, uploadSubject))) {
+      setDocumentError("Укажите предмет для отдельных файлов. Выбранные файлы сохранены.");
+      setUploadStatus("");
+      form.querySelector("#lecture-subject").focus();
+      return;
+    }
     setIsUploading(true);
     setDocumentError("");
     setUploadStatus("");
@@ -420,10 +426,6 @@ export default function HomePage() {
       for (const [index, file] of files.entries()) {
         setUploadStatus(`Загружаем ${index + 1} из ${files.length}: ${file.name}`);
         const subject = lectureSubject(file, uploadSubject);
-        if (!subject) {
-          failures.push(`${file.name}: укажите предмет перед загрузкой`);
-          continue;
-        }
         const formData = new FormData();
         formData.append("file", file);
         formData.append("subject", subject);
@@ -447,7 +449,7 @@ export default function HomePage() {
           failures.push(`${file.name}: ${requestError.message || "ошибка сети"}`);
         }
       }
-      form.reset();
+      if (uploaded) form.reset();
       const response = await fetch(
         `${API_BASE_URL}/api/v1/knowledge/${activeOrganizationId}/documents`,
         { headers: { Authorization: `Bearer ${sessionStorage.getItem(TOKEN_KEY)}` } },
@@ -727,7 +729,7 @@ export default function HomePage() {
                 membership.organization_id === activeOrganizationId && ["admin", "teacher"].includes(membership.role),
               ) && (
                 <form className="upload-form" onSubmit={uploadDocuments}>
-                  <label htmlFor="lecture-subject">Предмет для отдельных файлов</label>
+                  <label htmlFor="lecture-subject">Предмет для отдельных файлов (обязательно)</label>
                   <input
                     id="lecture-subject"
                     maxLength={120}

@@ -766,7 +766,9 @@ button:disabled { cursor: not-allowed; opacity: .55; }
   .dialog-actions { flex-basis: 100%; justify-content: space-between; gap: 6px; }
   .dialog-actions button { font-size: 11px; min-height: 36px; }
   .dialog-actions .new-chat-button { padding: 6px; font-size: 11px; }
-  .workspace-layout .chat-messages { min-height: 230px; max-height: 42dvh; padding: 8px; }
+  .workspace-layout .chat-messages { min-height: 180px; max-height: none; overflow: visible; padding: 6px; }
+  .workspace-layout .chat-message { min-width: 0; padding: 10px; }
+  .workspace-layout .source-excerpt { max-height: none; overflow: visible; }
   .chat-form button span:first-child { display: none; }
   .chat-form button span:last-child { display: inline; font-size: 21px; }
   .chat-form .primary-button { width: 45px; padding: 0; }

@@ -176,6 +176,10 @@ def test_student_workflow(workspace, tmp_path):
         playwright.expect(page.locator(".source-excerpt").first).to_contain_text(TEXT)
         page.locator(".message-sources summary").first.click()
         mobile("chat")
+        page.set_viewport_size({"width": 512, "height": 640})
+        assert page.locator(".chat-messages").evaluate(
+            "el => getComputedStyle(el).maxHeight === 'none'"
+        )
         page.reload()
         page.locator("#saved-conversations").select_option(index=1)
         page.locator(".message-sources summary").first.wait_for()
@@ -187,6 +191,12 @@ def test_student_workflow(workspace, tmp_path):
         mobile("practice")
         section("База знаний")
         page.locator("#lecture-files").set_input_files(doc)
+        page.locator("#lecture-subject").fill("")
+        page.locator("#replace-document").select_option(index=1)
+        button("Загрузить в базу знаний")
+        page.get_by_text("Укажите предмет для отдельных файлов.", exact=False).wait_for()
+        assert page.locator("#lecture-files").evaluate("el => el.files.length") == 1
+        assert page.locator("#replace-document").input_value()
         org = page.locator("#workspace-organization")
         org.select_option(label="Факультет")
         playwright.expect(page.locator(".document-list")).not_to_contain_text(doc.name)

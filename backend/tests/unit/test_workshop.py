@@ -85,3 +85,11 @@ def test_unavailable_search(workshop):
     client, _, embed = workshop
     embed.side_effect = TimeoutError()
     assert client.post(CARDS, json=BODY).status_code == 503
+
+
+def test_cards_avoid_dependent_sentences():
+    definition = "Вымышленный термин «люменовый маяк» обозначает условный алгоритм поиска."
+    details = "Его контрольный цвет — бирюзовый, а контрольное число — 47."
+    cards = build_cards([(1, definition + " " + details)])
+    assert [card.answer for card in cards] == [definition]
+    assert not build_cards([(2, "В этой версии контрольный цвет — янтарный, а число — 83.")])
