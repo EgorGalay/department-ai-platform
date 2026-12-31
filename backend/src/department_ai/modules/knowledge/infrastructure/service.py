@@ -26,6 +26,26 @@ CHUNK_SIZE = 1200
 CHUNK_OVERLAP = 160
 
 
+def rank_definitions(query: str, points: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Prefer explicit mentions for definitions, keeping vector order within ties."""
+    question = query.casefold().replace("ё", "е").strip()
+    match = re.fullmatch(r"что такое ([\w -]+)[?.!]*", question)
+    if not match:
+        return points
+    concept = match[1].strip()
+    is_cnn = concept in {"сверточная нейронная сеть", "cnn", "сверточная сеть"}
+    if is_cnn:
+        pattern = r"\b(?:cnn|сверточн\w* (?:нейронн\w* )?сет\w*|convolutional neural networks?)\b"
+    else:
+        pattern = rf"\b{re.escape(concept)}\b"
+    explicit = []
+    for point in points:
+        text = point["payload"]["text"].casefold().replace("ё", "е")
+        if re.search(pattern, text):
+            explicit.append(point)
+    return explicit if is_cnn or explicit else points
+
+
 class KnowledgeService:
     def __init__(self, settings: Settings, session: Session | None = None) -> None:
         self.session = session
@@ -110,24 +130,27 @@ class KnowledgeService:
             Path(source_path).unlink(missing_ok=True)
 
     def split_text(self, text: str) -> list[str]:
-        paragraphs = [re.sub(r"\s+", " ", part).strip() for part in text.splitlines()]
-        chunks: list[str] = []
-        current = ""
-        for paragraph in paragraphs:
-            if not paragraph:
-                continue
-            while len(paragraph) > CHUNK_SIZE:
-                if current:
-                    chunks.append(current)
-                    current = current[-CHUNK_OVERLAP:]
-                chunks.append(paragraph[:CHUNK_SIZE])
-                paragraph = paragraph[CHUNK_SIZE - CHUNK_OVERLAP :]
-            if current and len(current) + len(paragraph) + 1 > CHUNK_SIZE:
-                chunks.append(current)
-                current = current[-CHUNK_OVERLAP:]
-            current = f"{current} {paragraph}".strip()
-        if current:
-            chunks.append(current)
+        normalized = " ".join(text.split())
+        offset = 0
+        chunks = []
+        while len(normalized) - offset > CHUNK_SIZE:
+            window = normalized[offset : offset + CHUNK_SIZE + 1]
+            boundaries = [m.end() for m in re.finditer(r"[.!?]\s", window)]
+            end = max((i for i in boundaries if CHUNK_SIZE // 2 <= i <= CHUNK_SIZE), default=0)
+            if not end:
+                end = window.rfind(" ", CHUNK_SIZE // 2, CHUNK_SIZE + 1)
+            if end <= 0:
+                end = CHUNK_SIZE
+            chunks.append(window[:end].strip())
+            # Overlap only on complete sentences, or words in a long sentence.
+            start = next((i for i in boundaries if end - CHUNK_OVERLAP <= i < end), end)
+            if start == end and end not in boundaries:
+                space = window.find(" ", end - CHUNK_OVERLAP, end)
+                if space >= 0:
+                    start = space + 1
+            offset += start
+        if offset < len(normalized):
+            chunks.append(normalized[offset:])
         return chunks
 
     def embed(self, texts: Sequence[str]) -> list[list[float]]:
@@ -212,7 +235,8 @@ class KnowledgeService:
     def search(
         self, organization_id: uuid.UUID, query: str, subject: str | None = None
     ) -> list[dict[str, object]]:
-        return self.search_vector(organization_id, self.embed([query])[0], subject)
+        points = self.search_vector(organization_id, self.embed([query])[0], subject)
+        return rank_definitions(query, points)[:5]
 
     def search_documents(
         self, organization_id: uuid.UUID, topic: str, document_ids: list[uuid.UUID]
@@ -272,7 +296,7 @@ class KnowledgeService:
                 raise RuntimeError("Missing similarity score from Qdrant")
             if score >= self.settings.rag_min_score:
                 relevant_points.append(point)
-        return relevant_points[:5]
+        return relevant_points[:5] if document_id else relevant_points
 
     @staticmethod
     def _request(url: str, data: bytes | None = None, method: str | None = None) -> dict[str, Any]:

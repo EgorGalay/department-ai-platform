@@ -1,8 +1,8 @@
 import json
 from collections.abc import Iterator
 from datetime import UTC, datetime
-from typing import Annotated
 from time import monotonic
+from typing import Annotated
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 from uuid import UUID
@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import delete, select
 
 from department_ai.core.config.settings import Settings, get_settings
+from department_ai.modules.ai_assistant.application.help import help_answer
 from department_ai.modules.ai_assistant.infrastructure.models import (
     Conversation,
     ConversationMessage,
@@ -190,15 +191,21 @@ def chat(
     if settings.offline_mode and payload.allow_model_knowledge:
         raise HTTPException(409, "В автономном режиме доступны только цитаты из документов")
     service = knowledge_service(settings, session)
+    help_text = help_answer(payload.message, settings.offline_mode)
     search_warning = ""
     try:
         query = payload.message
-        if not settings.offline_mode and history and len(payload.message) < 160:
+        if (
+            not settings.offline_mode and history and len(payload.message) < 160
+            and not payload.message.strip().casefold().startswith(("что такое ", "кто такой "))
+        ):
             previous_question = next(
                 (item["content"] for item in reversed(history) if item["role"] == "user"), ""
             )
             query = f"{previous_question[:1000]}\n{payload.message}"
-        matches = service.search(payload.organization_id, query, payload.subject)
+        matches = (
+            [] if help_text else service.search(payload.organization_id, query, payload.subject)
+        )
     except (OSError, ValueError, RuntimeError) as error:
         if not payload.allow_model_knowledge:
             raise HTTPException(
@@ -276,8 +283,10 @@ def chat(
 
     def stream_response() -> Iterator[str]:
         yield f"data: {json.dumps({'conversation_id': str(conversation_id)})}\n\n"
-        if not payload.allow_model_knowledge:
-            if sources:
+        if help_text or not payload.allow_model_knowledge:
+            if help_text:
+                answer = help_text
+            elif sources:
                 answer = "Найденные отрывки из документов (без дополнений модели):\n\n"
                 answer += "\n\n".join(
                     f"Источник: {source.get('filename')}, фрагмент {source.get('chunk_index')}\n\n"
@@ -297,7 +306,7 @@ def chat(
             ))
             session.commit()
             incoming.state.first_text_at = monotonic()
-            incoming.state.chat_outcome = "ok" if sources else "no_match"
+            incoming.state.chat_outcome = "ok" if sources or help_text else "no_match"
             yield f"data: {json.dumps({'token': answer}, ensure_ascii=False)}\n\n"
             completion = {
                 "conversation_id": str(conversation_id), "sources": citations,

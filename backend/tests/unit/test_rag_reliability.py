@@ -139,3 +139,34 @@ def test_latency_excludes_missing_documents_and_errors():
     assert stats["documents"]["duration_ms"] == {"p50": 10, "p95": 19}
     assert stats["documents"]["requests"] == 22
     assert stats["combined"]["requests"] == 0
+
+
+@pytest.mark.parametrize("combined", [False, True])
+def test_local_help_does_not_query_model_or_documents(chat, monkeypatch, combined):
+    client, db = chat
+    search = Mock(side_effect=AssertionError())
+    model = Mock(side_effect=AssertionError())
+    monkeypatch.setattr(KnowledgeService, "search", search)
+    monkeypatch.setattr(router, "urlopen", model)
+    response = client.post("/api/v1/ai/chat", json={
+        "organization_id": str(uuid4()), "message": "Что ты можешь?",
+        "allow_model_knowledge": combined,
+    })
+    assert response.status_code == 200 and "учебный помощник" in response.text
+    assert db.add.call_args.args[0].sources == []
+    search.assert_not_called()
+    model.assert_not_called()
+
+
+def test_definition_ranking_and_word_boundaries():
+    from department_ai.modules.knowledge.infrastructure.service import rank_definitions
+
+    unrelated = {"payload": {"text": "Рекуррентная нейронная сеть (LSTM)."}}
+    match = {"payload": {"text": "CNN обрабатывает изображения."}}
+    query = "Что такое свёрточная нейронная сеть?"
+    assert rank_definitions(query, [unrelated, match]) == [match]
+    assert not rank_definitions(query, [unrelated])
+    words = [f"слово{i}" for i in range(500)]
+    chunks = KnowledgeService(router.get_settings()).split_text( " ".join(words))
+    assert len(chunks) > 1 and all(len(c) <= 1200 for c in chunks)
+    assert {word for c in chunks for word in c.split()} == set(words)

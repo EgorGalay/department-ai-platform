@@ -23,3 +23,10 @@ test("a semantic match without exact terms still shows text from the fragment", 
   assert.ok(text.startsWith(shown.slice(0, -1)));
   assert.ok(shown.length <= 341);
 });
+
+test("legacy clipped prefix does not hide the requested CNN passage", () => {
+  const text = "ия, видео, звук? Ваш выбор CNN или трансформеры. " + "Другие темы. ".repeat(35);
+  const result = excerpt(text, "Что такое свёрточная нейронная сеть?");
+  assert.ok(result.includes("CNN"));
+  assert.ok(!result.includes("ия, видео"));
+});
